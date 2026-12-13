@@ -66,7 +66,8 @@ REQUIRE_AUTH_FOR_CONFIG: bool = False
 # is exposed to clients. WRITE_*: whether client playback reports are
 # written back to Stash. All default on (pre-existing behavior).
 WATCH_STATE_KEYS = (
-    "WATCH_STATE_READ_ITEMS",
+    "WATCH_STATE_READ_PLAYED",
+    "WATCH_STATE_READ_PROGRESS",
     "WATCH_STATE_READ_RESUME",
     "WATCH_STATE_READ_RECENT",
     "WATCH_STATE_READ_NEXTUP",
@@ -75,7 +76,8 @@ WATCH_STATE_KEYS = (
     "WATCH_STATE_WRITE_PLAYS",
     "WATCH_STATE_WRITE_MANUAL",
 )
-WATCH_STATE_READ_ITEMS: bool = True
+WATCH_STATE_READ_PLAYED: bool = True
+WATCH_STATE_READ_PROGRESS: bool = True
 WATCH_STATE_READ_RESUME: bool = True
 WATCH_STATE_READ_RECENT: bool = True
 WATCH_STATE_READ_NEXTUP: bool = True

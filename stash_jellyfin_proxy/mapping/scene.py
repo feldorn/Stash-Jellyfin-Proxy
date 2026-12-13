@@ -93,16 +93,18 @@ def format_jellyfin_item(
     # Next Up).
     primary_tag = f"p{raw_id}"
     backdrop_tag = f"b{raw_id}"
-    # Watch-state sync: with WATCH_STATE_READ_ITEMS off every scene is
-    # presented as never played. Blank the values before the ETag so it
-    # matches a genuinely unplayed scene (Infuse caches by ETag).
-    if runtime.WATCH_STATE_READ_ITEMS:
-        play_count = scene.get("play_count") or 0
-        raw_resume = scene.get("resume_time") or 0
-        last_played = scene.get("last_played_at") or None
-    else:
-        play_count, raw_resume, last_played = 0, 0, None
+    # Watch-state sync: WATCH_STATE_READ_PLAYED hides the played flag,
+    # play count and last-played date; WATCH_STATE_READ_PROGRESS hides the
+    # resume position. Blank the values before the ETag so it tracks what
+    # the client actually sees (Infuse caches by ETag).
+    play_count = (scene.get("play_count") or 0) if runtime.WATCH_STATE_READ_PLAYED else 0
+    raw_resume = (scene.get("resume_time") or 0) if runtime.WATCH_STATE_READ_PROGRESS else 0
     resume_seconds = float(raw_resume)
+    # LastPlayedDate belongs to the played state, but Infuse ignores a
+    # resume position without it (see below) — keep it for a shown resume.
+    last_played = scene.get("last_played_at") or None
+    if not (runtime.WATCH_STATE_READ_PLAYED or resume_seconds > 0):
+        last_played = None
     etag = hashlib.md5(
         f"{item_id}|{play_count}|{raw_resume}|{last_played or ''}".encode()
     ).hexdigest()[:16]

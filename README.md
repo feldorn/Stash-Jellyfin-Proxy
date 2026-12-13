@@ -162,7 +162,8 @@ Controls whether watch progress flows Stash → players (read) and players → S
 
 | Key | Default | When `false` |
 |---|---|---|
-| `WATCH_STATE_READ_ITEMS` | `true` | every scene is reported unwatched (no played flag, play count, resume position) |
+| `WATCH_STATE_READ_PLAYED` | `true` | every scene is reported unwatched (no played flag, play count, last-played date) |
+| `WATCH_STATE_READ_PROGRESS` | `true` | no resume position — every scene starts from the beginning |
 | `WATCH_STATE_READ_RESUME` | `true` | Continue Watching row is empty |
 | `WATCH_STATE_READ_RECENT` | `true` | `HERO_SOURCE = recently_watched` falls back to `recent` |
 | `WATCH_STATE_READ_NEXTUP` | `true` | Next Up row is empty |

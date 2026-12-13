@@ -697,10 +697,17 @@
           <div class="card-body">
             <div class="toggle-row">
               <div class="info">
-                <div class="tl">Scene watch status</div>
-                <div class="th">Played flag, play count and resume position on every scene. Off: all scenes appear unwatched.</div>
+                <div class="tl">Played status</div>
+                <div class="th">Played flag, play count and last-played date on every scene. Off: all scenes appear unwatched.</div>
               </div>
-              <div class="toggle" data-key="WATCH_STATE_READ_ITEMS"></div>
+              <div class="toggle" data-key="WATCH_STATE_READ_PLAYED"></div>
+            </div>
+            <div class="toggle-row">
+              <div class="info">
+                <div class="tl">Resume position</div>
+                <div class="th">Playback progress on every scene. Off: every scene starts from the beginning.</div>
+              </div>
+              <div class="toggle" data-key="WATCH_STATE_READ_PROGRESS"></div>
             </div>
             <div class="toggle-row">
               <div class="info">

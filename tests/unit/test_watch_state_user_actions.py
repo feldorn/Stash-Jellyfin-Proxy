@@ -38,7 +38,7 @@ def test_mark_played_response_when_read_on(stash_calls):
 
 
 def test_mark_played_response_when_read_off(stash_calls, monkeypatch):
-    monkeypatch.setattr(runtime, "WATCH_STATE_READ_ITEMS", False)
+    monkeypatch.setattr(runtime, "WATCH_STATE_READ_PLAYED", False)
     body = _call(user_actions.endpoint_user_played_items)
     assert body["Played"] is False
     assert body["PlayCount"] == 0

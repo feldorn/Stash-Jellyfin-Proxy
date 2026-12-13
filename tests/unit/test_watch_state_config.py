@@ -4,7 +4,8 @@ from stash_jellyfin_proxy.config.bootstrap import _load_watch_state
 from stash_jellyfin_proxy.ui import api
 
 EXPECTED_KEYS = (
-    "WATCH_STATE_READ_ITEMS",
+    "WATCH_STATE_READ_PLAYED",
+    "WATCH_STATE_READ_PROGRESS",
     "WATCH_STATE_READ_RESUME",
     "WATCH_STATE_READ_RECENT",
     "WATCH_STATE_READ_NEXTUP",
@@ -45,4 +46,14 @@ def test_load_watch_state_reads_uppercase_keys():
 
 
 def test_load_watch_state_tolerates_quoted_values():
-    assert _load_watch_state({"WATCH_STATE_READ_ITEMS": '"false"'})["WATCH_STATE_READ_ITEMS"] is False
+    assert _load_watch_state({"WATCH_STATE_READ_PLAYED": '"false"'})["WATCH_STATE_READ_PLAYED"] is False
+
+
+def test_first_run_defaults_preserve_old_behavior(tmp_path):
+    """A config written on first start (no WATCH_STATE_* keys at all) and
+    the shipped conf (keys only commented out) must both yield all-on."""
+    from stash_jellyfin_proxy.config.loader import load_config
+    from pathlib import Path
+    shipped = Path(__file__).resolve().parents[2] / "stash_jellyfin_proxy.conf"
+    cfg, _keys, _sections = load_config(str(shipped))
+    assert _load_watch_state(cfg) == {k: True for k in EXPECTED_KEYS}

@@ -579,7 +579,8 @@ _P5B_KEYS = [
     ("GENRE_FILTER_LOGIC",        "GENRE_FILTER_LOGIC",        "str",  "AND", True),
     ("FILTER_TAGS_WALK_HIERARCHY","FILTER_TAGS_WALK_HIERARCHY","bool", True, True),
     # --- Watch State ---
-    ("WATCH_STATE_READ_ITEMS",    "WATCH_STATE_READ_ITEMS",    "bool", True, True),
+    ("WATCH_STATE_READ_PLAYED",   "WATCH_STATE_READ_PLAYED",   "bool", True, True),
+    ("WATCH_STATE_READ_PROGRESS", "WATCH_STATE_READ_PROGRESS", "bool", True, True),
     ("WATCH_STATE_READ_RESUME",   "WATCH_STATE_READ_RESUME",   "bool", True, True),
     ("WATCH_STATE_READ_RECENT",   "WATCH_STATE_READ_RECENT",   "bool", True, True),
     ("WATCH_STATE_READ_NEXTUP",   "WATCH_STATE_READ_NEXTUP",   "bool", True, True),
