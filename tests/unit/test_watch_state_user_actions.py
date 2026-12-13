@@ -42,3 +42,22 @@ def test_mark_played_response_when_read_off(stash_calls, monkeypatch):
     body = _call(user_actions.endpoint_user_played_items)
     assert body["Played"] is False
     assert body["PlayCount"] == 0
+
+
+def test_manual_played_on_mutates(stash_calls):
+    _call(user_actions.endpoint_user_played_items)
+    assert any("sceneAddPlay" in q for q, _ in stash_calls)
+
+
+def test_manual_played_off_no_mutation(stash_calls, monkeypatch):
+    monkeypatch.setattr(runtime, "WATCH_STATE_WRITE_MANUAL", False)
+    body = _call(user_actions.endpoint_user_played_items)
+    assert stash_calls == []
+    assert body == {"PlayCount": 1, "Played": True, "IsFavorite": False, "PlaybackPositionTicks": 0}
+
+
+def test_manual_unplayed_off_no_mutation(stash_calls, monkeypatch):
+    monkeypatch.setattr(runtime, "WATCH_STATE_WRITE_MANUAL", False)
+    body = _call(user_actions.endpoint_user_unplayed_items)
+    assert stash_calls == []
+    assert body == {"PlayCount": 0, "Played": False, "IsFavorite": False, "PlaybackPositionTicks": 0}

@@ -212,7 +212,9 @@ async def endpoint_user_item_unfavorite(request):
 async def endpoint_user_played_items(request):
     """Mark a scene as played (increments sceneAddPlay in Stash)."""
     item_id = request.path_params.get("item_id", "")
-    if item_id.startswith("scene-"):
+    if item_id.startswith("scene-") and not runtime.WATCH_STATE_WRITE_MANUAL:
+        logger.debug(f"Watch-state manual writes disabled; not updating Stash for {item_id}")
+    elif item_id.startswith("scene-"):
         numeric_id = item_id.replace("scene-", "")
         try:
             q = """mutation SceneAddPlay($id: ID!) { sceneAddPlay(id: $id) { count } }"""
@@ -235,7 +237,9 @@ async def endpoint_user_unplayed_items(request):
     """Mark a scene as unplayed — clears history and resets resume time.
     sceneDeletePlay removes one play at a time, so loop until empty."""
     item_id = request.path_params.get("item_id", "")
-    if item_id.startswith("scene-"):
+    if item_id.startswith("scene-") and not runtime.WATCH_STATE_WRITE_MANUAL:
+        logger.debug(f"Watch-state manual writes disabled; not updating Stash for {item_id}")
+    elif item_id.startswith("scene-"):
         numeric_id = item_id.replace("scene-", "")
         try:
             dq = """mutation SceneDeletePlay($id: ID!) { sceneDeletePlay(id: $id) { count } }"""
