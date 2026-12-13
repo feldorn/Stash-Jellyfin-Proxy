@@ -615,6 +615,8 @@ async def _hero_pool(scene_fields: str, tag_ids_override: list) -> list:
         return pool
 
     source = (runtime.HERO_SOURCE or "recent").lower()
+    if source == "recently_watched" and not runtime.WATCH_STATE_READ_RECENT:
+        source = "recent"
 
     if source == "random":
         q = f"""query HeroRandom($n: Int!) {{

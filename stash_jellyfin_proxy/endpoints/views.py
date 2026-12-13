@@ -335,6 +335,10 @@ async def endpoint_shows_nextup(request):
     if (request.query_params.get("SeriesId") or request.query_params.get("seriesId") or "").startswith(("playlist-", "studio-")):
         return JSONResponse({"Items": [], "TotalRecordCount": 0})
 
+    # Checked before the cache so toggling it off takes effect at once.
+    if not runtime.WATCH_STATE_READ_NEXTUP:
+        return JSONResponse({"Items": [], "TotalRecordCount": 0})
+
     now = _time.monotonic()
     if _NEXTUP_CACHE["payload"] is not None and _NEXTUP_CACHE["expires"] > now:
         cached = _NEXTUP_CACHE["payload"]
@@ -764,6 +768,8 @@ async def endpoint_user_items_resume(request):
     resume position. Stash keeps resume_time set even after completion,
     so filter out ≥90%-watched scenes so the Continue Watching row
     doesn't fill with already-finished videos."""
+    if not runtime.WATCH_STATE_READ_RESUME:
+        return JSONResponse({"Items": [], "TotalRecordCount": 0, "StartIndex": 0})
     await _warm_genre_snapshot()
     RESUME_COMPLETE_THRESHOLD = 0.90
     try:
