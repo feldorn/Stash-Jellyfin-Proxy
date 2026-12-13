@@ -50,6 +50,15 @@ def _default_local_config_path(base_path: str) -> str:
     return f"{root}.local{ext}" if ext else f"{base_path}.local"
 
 
+def _load_watch_state(cfg: dict) -> dict:
+    """Return every WATCH_STATE_* toggle as a bool. Keys are read in the
+    uppercase form the web UI writes; absent keys default to True."""
+    return {
+        key: parse_bool(str(cfg[key]).strip().strip('"\''), True) if key in cfg else True
+        for key in runtime.WATCH_STATE_KEYS
+    }
+
+
 def run_bootstrap(config_file: str, local_config_file: str) -> None:
     """Load config, apply overrides, publish to stash_jellyfin_proxy.runtime.
 
@@ -561,4 +570,5 @@ def run_bootstrap(config_file: str, local_config_file: str) -> None:
         SEARCH_INCLUDE_PERFORMERS=SEARCH_INCLUDE_PERFORMERS,
         SEARCH_INCLUDE_STUDIOS=SEARCH_INCLUDE_STUDIOS,
         SEARCH_INCLUDE_GROUPS=SEARCH_INCLUDE_GROUPS,
+        **_load_watch_state(cfg),
     )
