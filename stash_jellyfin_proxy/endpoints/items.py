@@ -2159,7 +2159,10 @@ async def endpoint_items(request):
                 filter_played=filter_played,
                 filter_unplayed=filter_unplayed,
             )
-            if filter_parts:
+            # Played/Unplayed is a scene-level request even when it yields no
+            # clause (WATCH_STATE_READ_FILTERS off → "Unplayed" = all scenes),
+            # so it must still route to findScenes rather than Groups.
+            if filter_parts or filter_played or filter_unplayed:
                 filter_body = ", ".join(filter_parts)
                 var_defs, _ = _filter_var_defs(filter_vars)
                 # The var-defs fragment starts with ", " when non-empty so it

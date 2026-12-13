@@ -65,3 +65,38 @@ def test_default_playcount_sort_falls_back(monkeypatch):
 def test_non_play_sort_unaffected_when_off(monkeypatch):
     monkeypatch.setattr(runtime, "WATCH_STATE_READ_FILTERS", False)
     assert get_stash_sort_params(_req("SortBy=SortName"))[0] == "title"
+
+
+# --- Endpoint level: global Movie rail with Filters=IsUnplayed ---
+
+def test_movie_rail_unplayed_filter_off_still_returns_scenes(monkeypatch):
+    """Swiftfin's filter drawer sends IncludeItemTypes=Movie&Filters=IsUnplayed.
+    With READ_FILTERS off, "Unplayed" means everything — but still scenes,
+    never the Groups/BoxSets list the unfiltered Movie rail returns."""
+    from starlette.requests import Request
+    from stash_jellyfin_proxy.endpoints import items as items_mod
+
+    queries = []
+
+    async def fake_query(query, variables=None):
+        queries.append(query)
+        if "findScenes" in query:
+            return {"data": {"findScenes": {"count": 0, "scenes": []}}}
+        if "findMovies" in query:
+            return {"data": {"findMovies": {"count": 0, "movies": []}}}
+        return {"data": {}}
+
+    import sys
+    from stash_jellyfin_proxy.stash import client as client_mod
+    original = client_mod.stash_query
+    for mod in list(sys.modules.values()):
+        if getattr(mod, "__name__", "").startswith("stash_jellyfin_proxy") \
+                and getattr(mod, "stash_query", None) is original:
+            monkeypatch.setattr(mod, "stash_query", fake_query)
+    monkeypatch.setattr(runtime, "WATCH_STATE_READ_FILTERS", False)
+    request = Request({"type": "http", "method": "GET", "path": "/Items",
+                       "query_string": b"IncludeItemTypes=Movie&Filters=IsUnplayed&Recursive=true",
+                       "headers": [], "path_params": {}})
+    asyncio.run(items_mod.endpoint_items(request))
+    assert any("findScenes" in q for q in queries)
+    assert not any("findMovies" in q for q in queries)

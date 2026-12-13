@@ -210,10 +210,22 @@ async def endpoint_user_item_unfavorite(request):
 # --- Played / unplayed ---
 
 async def endpoint_user_played_items(request):
-    """Mark a scene as played (increments sceneAddPlay in Stash)."""
+    """Mark a scene as played (increments sceneAddPlay in Stash).
+    Gated by WATCH_STATE_WRITE_MANUAL."""
+    return await _mark_played(request, runtime.WATCH_STATE_WRITE_MANUAL)
+
+
+async def endpoint_user_playing_items(request):
+    """Legacy `/Users/{id}/PlayingItems/{id}` playback start/stop report.
+    Records a play like before, but as playback (not a manual mark) it is
+    gated by WATCH_STATE_WRITE_PLAYS."""
+    return await _mark_played(request, runtime.WATCH_STATE_WRITE_PLAYS)
+
+
+async def _mark_played(request, write_allowed: bool):
     item_id = request.path_params.get("item_id", "")
-    if item_id.startswith("scene-") and not runtime.WATCH_STATE_WRITE_MANUAL:
-        logger.debug(f"Watch-state manual writes disabled; not updating Stash for {item_id}")
+    if item_id.startswith("scene-") and not write_allowed:
+        logger.debug(f"Watch-state writes disabled; not updating Stash for {item_id}")
     elif item_id.startswith("scene-"):
         numeric_id = item_id.replace("scene-", "")
         try:

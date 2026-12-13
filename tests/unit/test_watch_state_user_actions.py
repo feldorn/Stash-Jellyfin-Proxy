@@ -61,3 +61,18 @@ def test_manual_unplayed_off_no_mutation(stash_calls, monkeypatch):
     body = _call(user_actions.endpoint_user_unplayed_items)
     assert stash_calls == []
     assert body == {"PlayCount": 0, "Played": False, "IsFavorite": False, "PlaybackPositionTicks": 0}
+
+
+# Legacy /Users/{id}/PlayingItems/{id} are playback start/stop reports,
+# so they follow WATCH_STATE_WRITE_PLAYS, not the manual-mark toggle.
+
+def test_playing_items_plays_off_no_mutation(stash_calls, monkeypatch):
+    monkeypatch.setattr(runtime, "WATCH_STATE_WRITE_PLAYS", False)
+    _call(user_actions.endpoint_user_playing_items)
+    assert stash_calls == []
+
+
+def test_playing_items_ignores_manual_toggle(stash_calls, monkeypatch):
+    monkeypatch.setattr(runtime, "WATCH_STATE_WRITE_MANUAL", False)
+    _call(user_actions.endpoint_user_playing_items)
+    assert any("sceneAddPlay" in q for q, _ in stash_calls)
