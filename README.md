@@ -33,7 +33,7 @@ Per-client behavior (poster aspect, performer item type, library `CollectionType
 - **Direct streaming** via async `httpx` with byte-range forwarding — no buffering layer
 - **Subtitles**: SRT and VTT delivered from Stash captions
 - **Rich metadata**: codec details, resolution, bitrate, frame rate, channel layout, container, video type
-- **Play / resume / watched sync**: read from and written back to Stash. Scenes >90% watched are auto-marked played; otherwise resume position is saved
+- **Play / resume / watched sync**: read from and written back to Stash. Scenes >90% watched are auto-marked played; otherwise resume position is saved. Each direction can be switched off per area (see [Watch state](#watch-state))
 
 ### Imagery
 - **Aspect-aware image endpoint**: real portrait crops with configurable anchor (`POSTER_CROP_ANCHOR`); landscape sources are padded or cropped to the requested aspect rather than squashed
@@ -53,13 +53,14 @@ Per-client behavior (poster aspect, performer item type, library `CollectionType
 - All favorite toggles return a full `UserItemDataDto` so client UI reconciles correctly without a navigation round-trip.
 
 ### Web UI (port 8097)
-8-tab configuration dashboard — every config key is reachable in the UI, no more hand-editing the conf file:
+9-tab configuration dashboard — every config key is reachable in the UI, no more hand-editing the conf file:
 
 - **Dashboard** — proxy + Stash status, active streams, lifetime stats, recent log tail
 - **Connection** — Stash URL / API key / GraphQL path / TLS, client credentials, with a live Test Connection probe
 - **Libraries** — TAG_GROUPS, LATEST_GROUPS, Genres mode, Series detection (with regex tester for episode parsing)
 - **Players** — live User-Agent feed of recent clients + a profile editor for per-client image policy
 - **Playback** — hero source, default sort per library, banner mode
+- **Watch State** — what watch progress is read from / written to Stash
 - **Search** — scope toggles (scenes / performers / studios / groups), filter panel limits and logic
 - **System** — server identity, performance (timeouts, page sizes, image cache size), logging, security (auth + IP banning), restart control
 - **Logs** — filterable viewer with download and Copy button
@@ -155,6 +156,22 @@ The full list lives in the conf file and the Web UI; the most common keys:
 | Key | Default |
 |---|---|
 | `SEARCH_INCLUDE_SCENES` / `_PERFORMERS` / `_STUDIOS` / `_GROUPS` | all `true` |
+
+### Watch state
+Controls whether watch progress flows Stash → players (read) and players → Stash (write). All default to `true` (full sync). Read toggles only change what players see — Stash itself is never modified by them.
+
+| Key | Default | When `false` |
+|---|---|---|
+| `WATCH_STATE_READ_ITEMS` | `true` | every scene is reported unwatched (no played flag, play count, resume position) |
+| `WATCH_STATE_READ_RESUME` | `true` | Continue Watching row is empty |
+| `WATCH_STATE_READ_RECENT` | `true` | `HERO_SOURCE = recently_watched` falls back to `recent` |
+| `WATCH_STATE_READ_NEXTUP` | `true` | Next Up row is empty |
+| `WATCH_STATE_READ_FILTERS` | `true` | "Played" filter matches nothing, "Unplayed" matches everything; sorting by play count / date played uses the default sort |
+| `WATCH_STATE_WRITE_RESUME` | `true` | resume position is not saved to Stash |
+| `WATCH_STATE_WRITE_PLAYS` | `true` | no plays, play duration or auto-mark-played are recorded |
+| `WATCH_STATE_WRITE_MANUAL` | `true` | "Mark as played/unplayed" from players is not applied to Stash |
+
+Mixing directions is allowed: e.g. read on + write off means a scene marked played in a player shows as unwatched again on the next refresh. Some players (Infuse) cache watch state until the library is refreshed.
 
 ### Hero / banner
 | Key | Default | Description |
