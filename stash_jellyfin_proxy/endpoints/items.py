@@ -556,7 +556,13 @@ async def _filter_clause(request, filter_favorites: bool = False,
 
     # Stash's int_criterion_input uses modifier GREATER_THAN / EQUALS
     # with a single integer value.
-    if filter_played:
+    # WATCH_STATE_READ_FILTERS off: clients see every scene as unwatched,
+    # so "played" matches nothing (play_count is never -1) and "unplayed"
+    # matches everything (no clause).
+    if not runtime.WATCH_STATE_READ_FILTERS:
+        if filter_played:
+            parts.append("play_count: {value: -1, modifier: EQUALS}")
+    elif filter_played:
         parts.append("play_count: {value: 0, modifier: GREATER_THAN}")
     elif filter_unplayed:
         parts.append("play_count: {value: 0, modifier: EQUALS}")

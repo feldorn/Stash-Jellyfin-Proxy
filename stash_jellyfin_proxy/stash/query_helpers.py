@@ -76,6 +76,12 @@ def get_stash_sort_params(request, context: str = "scenes") -> Tuple[str, str]:
         default_sort = "date"
 
     stash_sort = sort_mapping.get(sort_by.lower(), default_sort)
+    # WATCH_STATE_READ_FILTERS off: play-based sorts would leak watch
+    # state, so fall back to the context default (explicit SortBy and
+    # configured per-library defaults alike).
+    if (context != "folders" and not runtime.WATCH_STATE_READ_FILTERS
+            and stash_sort in ("play_count", "last_played_at")):
+        stash_sort = default_sort
     stash_direction = "ASC" if sort_order == "Ascending" else "DESC"
 
     logger.debug(f"Sort mapping ({context}): {sort_by_raw} -> {sort_by} -> {stash_sort} {stash_direction}")
