@@ -1,6 +1,6 @@
 # Stash-Jellyfin Proxy
 
-**Version 7.4.0**
+**Version 7.4.1**
 
 A Python proxy server that lets Jellyfin-compatible media players browse and stream a [Stash](https://stashapp.cc/) library by emulating the Jellyfin HTTP API.
 
@@ -280,6 +280,12 @@ Streaming uses `httpx.AsyncClient.send(stream=True)` + `aiter_bytes()` — byte 
 - **Series CollectionType is per-client**: only Swiftfin gets native `tvshows` navigation. Infuse and SenPlayer fall back to a flat BoxSet because their `tvshows` renderer shows a blank folder.
 
 ## Changelog
+
+### v7.4.1
+
+Diagnostics for [#30](https://github.com/feldorn/Stash-Jellyfin-Proxy/issues/30): Infuse and Swiftfin on iPhone cellular stop after PlaybackInfo and never request the stream. No behavior change.
+
+- Each PlaybackInfo request now logs a `🎬 PlaybackInfo client limits:` line with the bitrate cap the client sent (`MaxStreamingBitrate`, `MaxStaticBitrate`), the `Enable*` playback flags, and a summary of its DeviceProfile. The full DeviceProfile is logged at DEBUG.
 
 ### v7.4.0
 

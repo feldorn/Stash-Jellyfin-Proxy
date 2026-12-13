@@ -7,6 +7,7 @@ index 0 is video, index 1 is audio (even if the scene has no audio track,
 we synthesize a stereo AAC stream so Jellyfin clients that refuse 0-audio
 payloads still play), then one entry per caption.
 """
+import json
 import logging
 import os
 
@@ -38,12 +39,67 @@ def _empty_source(item_id: str) -> dict:
     }
 
 
+_CLIENT_LIMIT_KEYS = (
+    "MaxStreamingBitrate", "MaxStaticBitrate", "EnableDirectPlay",
+    "EnableDirectStream", "EnableTranscoding", "AllowVideoStreamCopy",
+    "AllowAudioStreamCopy", "AutoOpenLiveStream",
+)
+
+
+async def _client_playback_limits(request) -> str:
+    """Summarize the bitrate caps / playback flags the client sent with
+    PlaybackInfo (query string + JSON body + body.DeviceProfile), for #30
+    diagnostics. Clients on cellular send a lower MaxStreamingBitrate;
+    we don't act on it yet, only log it. Never raises."""
+    found = {}
+    try:
+        lower_q = {k.lower(): v for k, v in request.query_params.items()}
+        for key in _CLIENT_LIMIT_KEYS:
+            if key.lower() in lower_q:
+                found[f"q.{key}"] = lower_q[key.lower()]
+    except Exception:
+        pass
+
+    body = None
+    if request.method == "POST":
+        try:
+            raw = await request.body()
+            if raw:
+                body = json.loads(raw)
+        except Exception as e:
+            found["body"] = f"<unparseable: {type(e).__name__}>"
+
+    if isinstance(body, dict):
+        lower_b = {k.lower(): (k, v) for k, v in body.items()}
+        for key in _CLIENT_LIMIT_KEYS:
+            if key.lower() in lower_b:
+                found[f"b.{key}"] = lower_b[key.lower()][1]
+        profile = lower_b.get("deviceprofile", (None, None))[1]
+        if isinstance(profile, dict):
+            lower_p = {k.lower(): v for k, v in profile.items()}
+            for key in ("Name", "MaxStreamingBitrate", "MaxStaticBitrate",
+                        "MusicStreamingTranscodingBitrate"):
+                if key.lower() in lower_p:
+                    found[f"dp.{key}"] = lower_p[key.lower()]
+            for key in ("DirectPlayProfiles", "TranscodingProfiles", "CodecProfiles"):
+                val = lower_p.get(key.lower())
+                if isinstance(val, list):
+                    found[f"dp.{key}"] = len(val)
+            if logger.isEnabledFor(logging.DEBUG):
+                logger.debug(f"🎬 PlaybackInfo DeviceProfile: {json.dumps(profile)[:4000]}")
+
+    if not found:
+        return "none"
+    return " ".join(f"{k}={v}" for k, v in found.items())
+
+
 async def endpoint_playback_info(request):
     """`POST|GET /Items/{item_id}/PlaybackInfo` — return MediaSources +
     MediaStreams for the requested scene."""
     item_id = request.path_params.get("item_id")
     ua = request.headers.get("user-agent", "")[:80]
     logger.info(f"🎬 PlaybackInfo requested: item={item_id} ua={ua!r}")
+    logger.info(f"🎬 PlaybackInfo client limits: item={item_id} {await _client_playback_limits(request)}")
 
     if not item_id or not item_id.startswith("scene-"):
         logger.warning(f"🎬 PlaybackInfo: empty/non-scene id ({item_id!r}); returning stub")
