@@ -1,0 +1,44 @@
+"""Watch-state sync toggles on the manual played/unplayed endpoints."""
+import asyncio
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from stash_jellyfin_proxy import runtime
+from stash_jellyfin_proxy.endpoints import user_actions
+
+
+@pytest.fixture
+def stash_calls(monkeypatch):
+    calls = []
+
+    async def fake_query(query, variables=None):
+        calls.append((query, variables))
+        if "sceneAddPlay" in query:
+            return {"data": {"sceneAddPlay": {"count": 1}}}
+        if "sceneDeletePlay" in query:
+            return {"data": {"sceneDeletePlay": {"count": 0}}}
+        return {"data": {}}
+
+    monkeypatch.setattr(user_actions, "stash_query", fake_query)
+    for key in runtime.WATCH_STATE_KEYS:
+        monkeypatch.setattr(runtime, key, True)
+    return calls
+
+
+def _call(endpoint, item_id="scene-7"):
+    request = SimpleNamespace(path_params={"item_id": item_id})
+    response = asyncio.run(endpoint(request))
+    return json.loads(response.body)
+
+
+def test_mark_played_response_when_read_on(stash_calls):
+    assert _call(user_actions.endpoint_user_played_items)["Played"] is True
+
+
+def test_mark_played_response_when_read_off(stash_calls, monkeypatch):
+    monkeypatch.setattr(runtime, "WATCH_STATE_READ_ITEMS", False)
+    body = _call(user_actions.endpoint_user_played_items)
+    assert body["Played"] is False
+    assert body["PlayCount"] == 0

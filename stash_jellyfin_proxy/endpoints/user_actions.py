@@ -224,6 +224,10 @@ async def endpoint_user_played_items(request):
                 logger.warning(f"Failed to mark played {item_id}: {result}")
         except Exception as e:
             logger.error(f"Error marking played {item_id}: {e}")
+    # With WATCH_STATE_READ_ITEMS off, answer the way lists will show the
+    # scene afterwards (unwatched) so the client doesn't flip-flop.
+    if not runtime.WATCH_STATE_READ_ITEMS:
+        return JSONResponse({"PlayCount": 0, "Played": False, "IsFavorite": False, "PlaybackPositionTicks": 0})
     return JSONResponse({"PlayCount": 1, "Played": True, "IsFavorite": False, "PlaybackPositionTicks": 0})
 
 

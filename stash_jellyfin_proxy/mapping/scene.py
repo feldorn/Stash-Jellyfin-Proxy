@@ -93,8 +93,18 @@ def format_jellyfin_item(
     # Next Up).
     primary_tag = f"p{raw_id}"
     backdrop_tag = f"b{raw_id}"
+    # Watch-state sync: with WATCH_STATE_READ_ITEMS off every scene is
+    # presented as never played. Blank the values before the ETag so it
+    # matches a genuinely unplayed scene (Infuse caches by ETag).
+    if runtime.WATCH_STATE_READ_ITEMS:
+        play_count = scene.get("play_count") or 0
+        raw_resume = scene.get("resume_time") or 0
+        last_played = scene.get("last_played_at") or None
+    else:
+        play_count, raw_resume, last_played = 0, 0, None
+    resume_seconds = float(raw_resume)
     etag = hashlib.md5(
-        f"{item_id}|{scene.get('play_count') or 0}|{scene.get('resume_time') or 0}|{scene.get('last_played_at') or ''}".encode()
+        f"{item_id}|{play_count}|{raw_resume}|{last_played or ''}".encode()
     ).hexdigest()[:16]
 
     # Infuse ignores PlaybackPositionTicks on cold launch unless UserData
@@ -102,9 +112,6 @@ def format_jellyfin_item(
     # a valid datetime (not ""), PlayedPercentage must be present when a
     # resume exists, and ItemId must accompany Key. Senplayer is lenient
     # here; Infuse is not.
-    resume_seconds = float(scene.get("resume_time") or 0)
-    play_count = scene.get("play_count") or 0
-    last_played = scene.get("last_played_at") or None
     user_data = {
         "PlaybackPositionTicks": int(resume_seconds * 10000000),
         "PlayCount": play_count,
