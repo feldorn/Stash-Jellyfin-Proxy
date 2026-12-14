@@ -210,9 +210,23 @@ async def endpoint_user_item_unfavorite(request):
 # --- Played / unplayed ---
 
 async def endpoint_user_played_items(request):
-    """Mark a scene as played (increments sceneAddPlay in Stash)."""
+    """Mark a scene as played (increments sceneAddPlay in Stash).
+    Gated by WATCH_STATE_WRITE_MANUAL."""
+    return await _mark_played(request, runtime.WATCH_STATE_WRITE_MANUAL)
+
+
+async def endpoint_user_playing_items(request):
+    """Legacy `/Users/{id}/PlayingItems/{id}` playback start/stop report.
+    Records a play like before, but as playback (not a manual mark) it is
+    gated by WATCH_STATE_WRITE_PLAYS."""
+    return await _mark_played(request, runtime.WATCH_STATE_WRITE_PLAYS)
+
+
+async def _mark_played(request, write_allowed: bool):
     item_id = request.path_params.get("item_id", "")
-    if item_id.startswith("scene-"):
+    if item_id.startswith("scene-") and not write_allowed:
+        logger.debug(f"Watch-state writes disabled; not updating Stash for {item_id}")
+    elif item_id.startswith("scene-"):
         numeric_id = item_id.replace("scene-", "")
         try:
             q = """mutation SceneAddPlay($id: ID!) { sceneAddPlay(id: $id) { count } }"""
@@ -224,6 +238,10 @@ async def endpoint_user_played_items(request):
                 logger.warning(f"Failed to mark played {item_id}: {result}")
         except Exception as e:
             logger.error(f"Error marking played {item_id}: {e}")
+    # With WATCH_STATE_READ_PLAYED off, answer the way lists will show the
+    # scene afterwards (unwatched) so the client doesn't flip-flop.
+    if not runtime.WATCH_STATE_READ_PLAYED:
+        return JSONResponse({"PlayCount": 0, "Played": False, "IsFavorite": False, "PlaybackPositionTicks": 0})
     return JSONResponse({"PlayCount": 1, "Played": True, "IsFavorite": False, "PlaybackPositionTicks": 0})
 
 
@@ -231,7 +249,9 @@ async def endpoint_user_unplayed_items(request):
     """Mark a scene as unplayed — clears history and resets resume time.
     sceneDeletePlay removes one play at a time, so loop until empty."""
     item_id = request.path_params.get("item_id", "")
-    if item_id.startswith("scene-"):
+    if item_id.startswith("scene-") and not runtime.WATCH_STATE_WRITE_MANUAL:
+        logger.debug(f"Watch-state manual writes disabled; not updating Stash for {item_id}")
+    elif item_id.startswith("scene-"):
         numeric_id = item_id.replace("scene-", "")
         try:
             dq = """mutation SceneDeletePlay($id: ID!) { sceneDeletePlay(id: $id) { count } }"""

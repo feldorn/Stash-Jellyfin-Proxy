@@ -61,3 +61,4 @@ pickup.sh
 
 # Claude Code
 CLAUDE.md
+.venv/

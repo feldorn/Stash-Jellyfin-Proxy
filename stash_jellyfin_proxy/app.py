@@ -83,6 +83,7 @@ from stash_jellyfin_proxy.endpoints.user_actions import (
     endpoint_user_item_favorite,
     endpoint_user_item_unfavorite,
     endpoint_user_played_items,
+    endpoint_user_playing_items,
     endpoint_user_unplayed_items,
 )
 from stash_jellyfin_proxy.endpoints.users import (
@@ -157,7 +158,7 @@ routes = [
     Route("/UserFavoriteItems/{item_id}/Delete", endpoint_user_item_unfavorite, methods=["POST", "DELETE"]),
     Route("/Users/{user_id}/PlayedItems/{item_id}", endpoint_user_played_items, methods=["POST"]),
     Route("/Users/{user_id}/PlayedItems/{item_id}", endpoint_user_unplayed_items, methods=["DELETE"]),
-    Route("/Users/{user_id}/PlayingItems/{item_id}", endpoint_user_played_items, methods=["POST", "DELETE"]),
+    Route("/Users/{user_id}/PlayingItems/{item_id}", endpoint_user_playing_items, methods=["POST", "DELETE"]),
     Route("/Users/{user_id}/UnplayedItems/{item_id}", endpoint_user_unplayed_items, methods=["POST", "DELETE"]),
     Route("/UserPlayedItems/{item_id}", endpoint_user_played_items, methods=["POST"]),
     Route("/UserPlayedItems/{item_id}", endpoint_user_unplayed_items, methods=["DELETE"]),
