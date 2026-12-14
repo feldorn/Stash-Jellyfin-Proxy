@@ -161,3 +161,88 @@ def test_video_stream_display_title_absent_when_no_dimensions():
     video = item["MediaStreams"][0]
     assert "DisplayTitle" not in video
     assert "Title" not in video
+
+
+# --- Watch-state sync: WATCH_STATE_READ_PLAYED / WATCH_STATE_READ_PROGRESS ---
+
+def _watched_scene(**overrides):
+    scene = _scene([])
+    scene.update({"play_count": 3, "resume_time": 40.0,
+                  "last_played_at": "2026-01-01T00:00:00Z"})
+    scene.update(overrides)
+    return scene
+
+
+def _flags(monkeypatch, played, progress):
+    monkeypatch.setattr(runtime, "WATCH_STATE_READ_PLAYED", played)
+    monkeypatch.setattr(runtime, "WATCH_STATE_READ_PROGRESS", progress)
+
+
+def test_user_data_passthrough_when_read_on(monkeypatch):
+    _flags(monkeypatch, True, True)
+    ud = format_jellyfin_item(_watched_scene())["UserData"]
+    assert ud["Played"] is True
+    assert ud["PlayCount"] == 3
+    assert ud["PlaybackPositionTicks"] == 400_000_000
+    assert ud["PlayedPercentage"] == 40.0
+    assert ud["LastPlayedDate"] == "2026-01-01T00:00:00Z"
+
+
+def test_user_data_blank_when_both_off(monkeypatch):
+    _flags(monkeypatch, False, False)
+    ud = format_jellyfin_item(_watched_scene())["UserData"]
+    assert ud["Played"] is False
+    assert ud["PlayCount"] == 0
+    assert ud["PlaybackPositionTicks"] == 0
+    assert "PlayedPercentage" not in ud
+    assert "LastPlayedDate" not in ud
+
+
+def test_played_off_keeps_resume_position(monkeypatch):
+    _flags(monkeypatch, False, True)
+    ud = format_jellyfin_item(_watched_scene())["UserData"]
+    assert ud["Played"] is False
+    assert ud["PlayCount"] == 0
+    assert ud["PlaybackPositionTicks"] == 400_000_000
+    assert ud["PlayedPercentage"] == 40.0
+    # Infuse ignores the resume position without a valid LastPlayedDate.
+    assert ud["LastPlayedDate"] == "2026-01-01T00:00:00Z"
+
+
+def test_played_off_no_resume_drops_last_played(monkeypatch):
+    _flags(monkeypatch, False, True)
+    ud = format_jellyfin_item(_watched_scene(resume_time=0))["UserData"]
+    assert "LastPlayedDate" not in ud
+
+
+def test_progress_off_keeps_played_flag(monkeypatch):
+    _flags(monkeypatch, True, False)
+    ud = format_jellyfin_item(_watched_scene())["UserData"]
+    assert ud["Played"] is True
+    assert ud["PlayCount"] == 3
+    assert ud["LastPlayedDate"] == "2026-01-01T00:00:00Z"
+    assert ud["PlaybackPositionTicks"] == 0
+    assert "PlayedPercentage" not in ud
+
+
+def test_etag_matches_unplayed_when_both_off(monkeypatch):
+    _flags(monkeypatch, False, False)
+    watched = format_jellyfin_item(_watched_scene())
+    _flags(monkeypatch, True, True)
+    unplayed = format_jellyfin_item(_watched_scene(play_count=0, resume_time=0, last_played_at=None))
+    assert watched["Etag"] == unplayed["Etag"]
+
+
+def test_etag_changes_with_each_toggle(monkeypatch):
+    tags = set()
+    for played in (True, False):
+        for progress in (True, False):
+            _flags(monkeypatch, played, progress)
+            tags.add(format_jellyfin_item(_watched_scene())["Etag"])
+    assert len(tags) == 4
+
+
+def test_favorite_unaffected_when_read_off(monkeypatch):
+    _flags(monkeypatch, False, False)
+    scene = _watched_scene(tags=[{"name": "FAVORITE", "id": "9"}])
+    assert format_jellyfin_item(scene)["UserData"]["IsFavorite"] is True

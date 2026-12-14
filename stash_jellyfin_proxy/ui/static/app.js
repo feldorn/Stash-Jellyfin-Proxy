@@ -853,6 +853,17 @@ window.show_search = async function () {
 };
 
 /* ============================================================ */
+/* Watch State tab                                              */
+/* ============================================================ */
+window.init_watchstate = async function () {
+  try { await loadConfig(); } catch {}
+  bindFormFromConfig(pageRoot("watchstate"));
+};
+window.show_watchstate = async function () {
+  try { await loadConfig(); bindFormFromConfig(pageRoot("watchstate")); } catch {}
+};
+
+/* ============================================================ */
 /* Playback tab                                                 */
 /* ============================================================ */
 const SORT_OPTIONS = [

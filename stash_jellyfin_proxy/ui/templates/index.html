@@ -21,6 +21,7 @@
       <div class="nav-item" data-page="libraries"><span class="dot"></span>Libraries</div>
       <div class="nav-item" data-page="players"><span class="dot"></span>Players</div>
       <div class="nav-item" data-page="playback"><span class="dot"></span>Playback</div>
+      <div class="nav-item" data-page="watchstate"><span class="dot"></span>Watch State</div>
       <div class="nav-item" data-page="search"><span class="dot"></span>Search</div>
       <div class="nav-item" data-page="system"><span class="dot"></span>System</div>
       <div class="nav-item" data-page="logs"><span class="dot"></span>Logs</div>
@@ -683,6 +684,107 @@
     </section>
 
     <!-- ================ SEARCH ================ -->
+    <section class="page" data-page="watchstate">
+      <div class="page-header">
+        <div class="page-title">Watch State</div>
+        <div class="page-subtitle">What watch progress is shared between Stash and your players</div>
+      </div>
+      <div class="page-content" id="watchstate-content">
+
+        <!-- Read from Stash -->
+        <div class="card" data-section="watch-read">
+          <div class="card-header"><div class="card-title">Read from Stash <span class="unsaved-dot hide"></span></div></div>
+          <div class="card-body">
+            <div class="toggle-row">
+              <div class="info">
+                <div class="tl">Played status</div>
+                <div class="th">Played flag, play count and last-played date on every scene. Off: all scenes appear unwatched.</div>
+              </div>
+              <div class="toggle" data-key="WATCH_STATE_READ_PLAYED"></div>
+            </div>
+            <div class="toggle-row">
+              <div class="info">
+                <div class="tl">Resume position</div>
+                <div class="th">Playback progress on every scene. Off: every scene starts from the beginning.</div>
+              </div>
+              <div class="toggle" data-key="WATCH_STATE_READ_PROGRESS"></div>
+            </div>
+            <div class="toggle-row">
+              <div class="info">
+                <div class="tl">Continue Watching</div>
+                <div class="th">Off: the Continue Watching row stays empty.</div>
+              </div>
+              <div class="toggle" data-key="WATCH_STATE_READ_RESUME"></div>
+            </div>
+            <div class="toggle-row">
+              <div class="info">
+                <div class="tl">Recently watched banner</div>
+                <div class="th">Off: the &ldquo;Recently watched&rdquo; banner source falls back to &ldquo;Recently added&rdquo;.</div>
+              </div>
+              <div class="toggle" data-key="WATCH_STATE_READ_RECENT"></div>
+            </div>
+            <div class="toggle-row">
+              <div class="info">
+                <div class="tl">Next Up</div>
+                <div class="th">Off: the Next Up row stays empty.</div>
+              </div>
+              <div class="toggle" data-key="WATCH_STATE_READ_NEXTUP"></div>
+            </div>
+            <div class="toggle-row">
+              <div class="info">
+                <div class="tl">Played filters &amp; sorting</div>
+                <div class="th">Off: &ldquo;Played&rdquo; shows nothing, &ldquo;Unplayed&rdquo; shows everything; sorting by play count or date played uses the default sort.</div>
+              </div>
+              <div class="toggle" data-key="WATCH_STATE_READ_FILTERS"></div>
+            </div>
+            <div class="field-help" style="margin-top: 10px;"><em>Only what players see changes &mdash; Stash itself is never modified by these settings.</em></div>
+          </div>
+          <div class="card-footer">
+            <span class="save-badge live" title="Applied immediately on save.">
+              <span class="sb-dot"></span>Live
+            </span>
+            <button class="btn primary" data-save="watch-read">Save</button>
+          </div>
+        </div>
+
+        <!-- Write to Stash -->
+        <div class="card" data-section="watch-write">
+          <div class="card-header"><div class="card-title">Write to Stash <span class="unsaved-dot hide"></span></div></div>
+          <div class="card-body">
+            <div class="toggle-row">
+              <div class="info">
+                <div class="tl">Resume position</div>
+                <div class="th">Save where playback stopped.</div>
+              </div>
+              <div class="toggle" data-key="WATCH_STATE_WRITE_RESUME"></div>
+            </div>
+            <div class="toggle-row">
+              <div class="info">
+                <div class="tl">Play history</div>
+                <div class="th">Record plays, play duration and auto-mark played at 90&nbsp;%.</div>
+              </div>
+              <div class="toggle" data-key="WATCH_STATE_WRITE_PLAYS"></div>
+            </div>
+            <div class="toggle-row">
+              <div class="info">
+                <div class="tl">Manual mark played/unplayed</div>
+                <div class="th">Apply &ldquo;Mark as played/unplayed&rdquo; from players to Stash.</div>
+              </div>
+              <div class="toggle" data-key="WATCH_STATE_WRITE_MANUAL"></div>
+            </div>
+            <div class="field-help" style="margin-top: 10px;"><em>Changes apply immediately. Some players (e.g. Infuse) cache watch state until you refresh the library. Read and write can be mixed: with reading on and writing off, a scene marked played in a player shows as unwatched again on the next refresh.</em></div>
+          </div>
+          <div class="card-footer">
+            <span class="save-badge live" title="Applied immediately on save.">
+              <span class="sb-dot"></span>Live
+            </span>
+            <button class="btn primary" data-save="watch-write">Save</button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
     <section class="page" data-page="search">
       <div class="page-header">
         <div class="page-title">Search</div>

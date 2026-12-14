@@ -556,7 +556,13 @@ async def _filter_clause(request, filter_favorites: bool = False,
 
     # Stash's int_criterion_input uses modifier GREATER_THAN / EQUALS
     # with a single integer value.
-    if filter_played:
+    # WATCH_STATE_READ_FILTERS off: clients see every scene as unwatched,
+    # so "played" matches nothing (play_count is never -1) and "unplayed"
+    # matches everything (no clause).
+    if not runtime.WATCH_STATE_READ_FILTERS:
+        if filter_played:
+            parts.append("play_count: {value: -1, modifier: EQUALS}")
+    elif filter_played:
         parts.append("play_count: {value: 0, modifier: GREATER_THAN}")
     elif filter_unplayed:
         parts.append("play_count: {value: 0, modifier: EQUALS}")
@@ -609,6 +615,8 @@ async def _hero_pool(scene_fields: str, tag_ids_override: list) -> list:
         return pool
 
     source = (runtime.HERO_SOURCE or "recent").lower()
+    if source == "recently_watched" and not runtime.WATCH_STATE_READ_RECENT:
+        source = "recent"
 
     if source == "random":
         q = f"""query HeroRandom($n: Int!) {{
@@ -2151,7 +2159,10 @@ async def endpoint_items(request):
                 filter_played=filter_played,
                 filter_unplayed=filter_unplayed,
             )
-            if filter_parts:
+            # Played/Unplayed is a scene-level request even when it yields no
+            # clause (WATCH_STATE_READ_FILTERS off → "Unplayed" = all scenes),
+            # so it must still route to findScenes rather than Groups.
+            if filter_parts or filter_played or filter_unplayed:
                 filter_body = ", ".join(filter_parts)
                 var_defs, _ = _filter_var_defs(filter_vars)
                 # The var-defs fragment starts with ", " when non-empty so it

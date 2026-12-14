@@ -335,6 +335,10 @@ async def endpoint_shows_nextup(request):
     if (request.query_params.get("SeriesId") or request.query_params.get("seriesId") or "").startswith(("playlist-", "studio-")):
         return JSONResponse({"Items": [], "TotalRecordCount": 0})
 
+    # Checked before the cache so toggling it off takes effect at once.
+    if not runtime.WATCH_STATE_READ_NEXTUP:
+        return JSONResponse({"Items": [], "TotalRecordCount": 0})
+
     now = _time.monotonic()
     if _NEXTUP_CACHE["payload"] is not None and _NEXTUP_CACHE["expires"] > now:
         cached = _NEXTUP_CACHE["payload"]
@@ -764,6 +768,8 @@ async def endpoint_user_items_resume(request):
     resume position. Stash keeps resume_time set even after completion,
     so filter out ≥90%-watched scenes so the Continue Watching row
     doesn't fill with already-finished videos."""
+    if not runtime.WATCH_STATE_READ_RESUME:
+        return JSONResponse({"Items": [], "TotalRecordCount": 0, "StartIndex": 0})
     await _warm_genre_snapshot()
     RESUME_COMPLETE_THRESHOLD = 0.90
     try:
@@ -806,6 +812,7 @@ async def endpoint_user_items_resume(request):
 
 # --- Scrobble receiver ---
 
+
 # Stash's `sceneSaveActivity(playDuration: Float)` ADDS the provided value
 # to the scene's play_duration (it's not a replace). Issue #26: the proxy
 # was never sending playDuration, so play_count and last_played_at updated
@@ -832,6 +839,34 @@ def _consume_watched_delta(item_id: str) -> float:
     delta = min(max(now - last, 0.0), _PLAY_DURATION_MAX_DELTA_SECONDS)
     stream["last_progress_time"] = now
     return delta
+
+
+_SAVE_ACTIVITY = """mutation SceneSaveActivity($id: ID!, $resume_time: Float, $playDuration: Float) {
+    sceneSaveActivity(id: $id, resume_time: $resume_time, playDuration: $playDuration)
+}"""
+_ADD_PLAY = """mutation SceneAddPlay($id: ID!) { sceneAddPlay(id: $id) { count } }"""
+
+
+async def _save_activity(numeric_id: str, resume_time: Optional[float], play_duration: float) -> bool:
+    """`sceneSaveActivity`, filtered by the watch-state write toggles:
+    resume_time only with WATCH_STATE_WRITE_RESUME, playDuration only with
+    WATCH_STATE_WRITE_PLAYS (Stash ignores null arguments). Sends nothing
+    when neither is left. Returns True if a mutation was sent."""
+    resume = resume_time if runtime.WATCH_STATE_WRITE_RESUME else None
+    duration = play_duration if runtime.WATCH_STATE_WRITE_PLAYS else None
+    if resume is None and duration is None:
+        return False
+    await stash_query(_SAVE_ACTIVITY, {"id": numeric_id, "resume_time": resume, "playDuration": duration})
+    return True
+
+
+async def _record_play(numeric_id: str) -> bool:
+    """`sceneAddPlay` unless WATCH_STATE_WRITE_PLAYS is off. Returns True
+    if a play was recorded."""
+    if not runtime.WATCH_STATE_WRITE_PLAYS:
+        return False
+    await stash_query(_ADD_PLAY, {"id": numeric_id})
+    return True
 
 
 async def endpoint_sessions(request):
@@ -861,20 +896,11 @@ async def endpoint_sessions(request):
         )
     position_ticks = body.get("PositionTicks", 0)
     position_seconds = position_ticks / 10000000.0 if position_ticks else 0
-    _SAVE_ACTIVITY = """mutation SceneSaveActivity($id: ID!, $resume_time: Float, $playDuration: Float) {
-        sceneSaveActivity(id: $id, resume_time: $resume_time, playDuration: $playDuration)
-    }"""
-    _ADD_PLAY = """mutation SceneAddPlay($id: ID!) { sceneAddPlay(id: $id) { count } }"""
-
     if "/Progress" in path and item_id.startswith("scene-"):
         numeric_id = item_id.replace("scene-", "")
         watched_delta = _consume_watched_delta(item_id)
         try:
-            await stash_query(_SAVE_ACTIVITY, {
-                "id": numeric_id,
-                "resume_time": position_seconds,
-                "playDuration": watched_delta,
-            })
+            await _save_activity(numeric_id, position_seconds, watched_delta)
         except Exception as e:
             logger.debug(f"Error saving resume position for {item_id}: {e}")
 
@@ -884,52 +910,53 @@ async def endpoint_sessions(request):
             # Capture the final delta BEFORE mark_stream_stopped removes the
             # tracking entry further down.
             watched_delta = _consume_watched_delta(item_id)
-            try:
-                duration_ticks = body.get("RunTimeTicks") or body.get("NowPlayingItem", {}).get("RunTimeTicks", 0)
-                duration_seconds = duration_ticks / 10000000.0 if duration_ticks else 0
+            writes_enabled = runtime.WATCH_STATE_WRITE_RESUME or runtime.WATCH_STATE_WRITE_PLAYS
+            if not writes_enabled:
+                logger.debug(f"Watch-state writes disabled; not updating Stash for {item_id}")
+            else:
+                try:
+                    duration_ticks = body.get("RunTimeTicks") or body.get("NowPlayingItem", {}).get("RunTimeTicks", 0)
+                    duration_seconds = duration_ticks / 10000000.0 if duration_ticks else 0
 
-                if duration_seconds <= 0:
-                    try:
-                        dq = """query FindScene($id: ID!) { findScene(id: $id) { files { duration } } }"""
-                        dres = await stash_query(dq, {"id": numeric_id})
-                        dfiles = dres.get("data", {}).get("findScene", {}).get("files", [])
-                        duration_seconds = float(dfiles[0].get("duration") or 0) if dfiles else 0
-                        logger.debug(f"Looked up duration from Stash for {item_id}: {duration_seconds:.0f}s")
-                    except Exception:
-                        pass
+                    if duration_seconds <= 0:
+                        try:
+                            dq = """query FindScene($id: ID!) { findScene(id: $id) { files { duration } } }"""
+                            dres = await stash_query(dq, {"id": numeric_id})
+                            dfiles = dres.get("data", {}).get("findScene", {}).get("files", [])
+                            duration_seconds = float(dfiles[0].get("duration") or 0) if dfiles else 0
+                            logger.debug(f"Looked up duration from Stash for {item_id}: {duration_seconds:.0f}s")
+                        except Exception:
+                            pass
 
-                played_percentage = (position_seconds / duration_seconds * 100) if duration_seconds > 0 else 0
-                # Issue #25 part 2: a session that stopped past the "brief tap"
-                # threshold is a real play and must be recorded in Stash's
-                # play_history — otherwise the scene never bumps to the top of
-                # sort-by-last-played and Play Count/History stay empty when
-                # the user only watched part of a scene. 30s eats accidental
-                # clicks / stray seeks; anything longer counts.
-                MIN_PLAY_SECONDS = 30
-                watched_meaningfully = position_seconds >= MIN_PLAY_SECONDS
+                    played_percentage = (position_seconds / duration_seconds * 100) if duration_seconds > 0 else 0
+                    # Issue #25 part 2: a session that stopped past the "brief tap"
+                    # threshold is a real play and must be recorded in Stash's
+                    # play_history — otherwise the scene never bumps to the top of
+                    # sort-by-last-played and Play Count/History stay empty when
+                    # the user only watched part of a scene. 30s eats accidental
+                    # clicks / stray seeks; anything longer counts.
+                    MIN_PLAY_SECONDS = 30
+                    watched_meaningfully = position_seconds >= MIN_PLAY_SECONDS
 
-                if played_percentage > 90:
-                    await stash_query(_ADD_PLAY, {"id": numeric_id})
-                    await stash_query(_SAVE_ACTIVITY, {
-                        "id": numeric_id,
-                        "resume_time": 0,
-                        "playDuration": watched_delta,
-                    })
-                    logger.info(f"▶ Auto-marked played: {item_id} ({played_percentage:.0f}% watched, +{watched_delta:.0f}s duration)")
-                else:
-                    if watched_meaningfully:
-                        await stash_query(_ADD_PLAY, {"id": numeric_id})
-                    await stash_query(_SAVE_ACTIVITY, {
-                        "id": numeric_id,
-                        "resume_time": position_seconds,
-                        "playDuration": watched_delta,
-                    })
-                    if watched_meaningfully:
-                        logger.info(f"⏸ Saved resume + recorded play: {item_id} at {position_seconds:.0f}s ({played_percentage:.0f}%, +{watched_delta:.0f}s duration)")
+                    if played_percentage > 90:
+                        played = await _record_play(numeric_id)
+                        await _save_activity(numeric_id, 0, watched_delta)
+                        if played:
+                            logger.info(f"▶ Auto-marked played: {item_id} ({played_percentage:.0f}% watched, +{watched_delta:.0f}s duration)")
+                        else:
+                            logger.info(f"▶ Reset resume position: {item_id} ({played_percentage:.0f}% watched; play history writes disabled)")
                     else:
-                        logger.info(f"⏸ Saved resume position: {item_id} at {position_seconds:.0f}s ({played_percentage:.0f}%, +{watched_delta:.0f}s duration)")
-            except Exception as e:
-                logger.error(f"Error updating play status for {item_id}: {e}")
+                        played = await _record_play(numeric_id) if watched_meaningfully else False
+                        saved_resume = runtime.WATCH_STATE_WRITE_RESUME
+                        await _save_activity(numeric_id, position_seconds, watched_delta)
+                        if played and saved_resume:
+                            logger.info(f"⏸ Saved resume + recorded play: {item_id} at {position_seconds:.0f}s ({played_percentage:.0f}%, +{watched_delta:.0f}s duration)")
+                        elif played:
+                            logger.info(f"⏸ Recorded play: {item_id} at {position_seconds:.0f}s ({played_percentage:.0f}%, +{watched_delta:.0f}s duration; resume writes disabled)")
+                        elif saved_resume:
+                            logger.info(f"⏸ Saved resume position: {item_id} at {position_seconds:.0f}s ({played_percentage:.0f}%, +{watched_delta:.0f}s duration)")
+                except Exception as e:
+                    logger.error(f"Error updating play status for {item_id}: {e}")
 
         if item_id in _streams._active_streams:
             title = _streams._active_streams[item_id]["title"]
