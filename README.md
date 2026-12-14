@@ -1,6 +1,6 @@
 # Stash-Jellyfin Proxy
 
-**Version 7.4.1**
+**Version 7.5.0**
 
 A Python proxy server that lets Jellyfin-compatible media players browse and stream a [Stash](https://stashapp.cc/) library by emulating the Jellyfin HTTP API.
 
@@ -298,6 +298,14 @@ Streaming uses `httpx.AsyncClient.send(stream=True)` + `aiter_bytes()` — byte 
 - **Series CollectionType is per-client**: only Swiftfin gets native `tvshows` navigation. Infuse and SenPlayer fall back to a flat BoxSet because their `tvshows` renderer shows a blank folder.
 
 ## Changelog
+
+### v7.5.0
+
+Watch-state sync settings ([#31](https://github.com/feldorn/Stash-Jellyfin-Proxy/pull/31), contributed by @Tscherno). New **Watch State** page in the Web UI controls, separately for each direction, how played status, play count and resume position move between Stash and players. All settings default to on, so existing behavior is unchanged.
+
+- **Read from Stash:** hide played status, hide resume position, empty Continue Watching, empty Next Up, drop "recently watched" as a banner source, and neutralize Played/Unplayed filters and play-based sorts. Useful for keeping Stash content out of Infuse's Recently Watched / Continue Watching rows and the Apple TV Top Shelf.
+- **Write to Stash:** stop saving resume position, stop recording plays (including auto-mark-played at 90%), and ignore manual mark played/unplayed from players.
+- Changes apply live on save. See the "Watch state" section above for each `WATCH_STATE_*` key.
 
 ### v7.4.1
 
