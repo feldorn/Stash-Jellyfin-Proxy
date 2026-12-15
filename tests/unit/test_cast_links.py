@@ -136,3 +136,62 @@ def test_etag_unchanged_when_switches_off_and_changes_when_on(monkeypatch):
     assert _item(monkeypatch)["Etag"] == base
     assert _item(monkeypatch, studio=True)["Etag"] != base
     assert _item(monkeypatch, tags=True)["Etag"] != _item(monkeypatch, studio=True)["Etag"]
+
+
+# --- personIds resolution -------------------------------------------------------
+
+import json as _json
+
+from stash_jellyfin_proxy.endpoints.items import person_filter
+
+
+@pytest.mark.parametrize("pid,expected", [
+    ("person-12", ("performers", "12")),
+    ("performer-12", ("performers", "12")),
+    ("12", ("performers", "12")),
+    ("studio-163", ("studios", "163")),
+    ("tagitem-42", ("tags", "42")),
+])
+def test_person_filter(pid, expected):
+    assert person_filter(pid) == expected
+
+
+def _run_person_ids(monkeypatch, pid):
+    from starlette.requests import Request
+    from stash_jellyfin_proxy.endpoints import items as items_mod
+    from stash_jellyfin_proxy.stash import client as client_mod
+    import sys
+
+    calls = []
+
+    async def fake_query(query, variables=None):
+        calls.append((query, variables))
+        if "findScenes" in query:
+            scenes = [] if "count }" in query else [dict(_SCENE)]
+            return {"data": {"findScenes": {"count": 1, "scenes": scenes}}}
+        return {"data": {}}
+
+    original = client_mod.stash_query
+    for mod in list(sys.modules.values()):
+        if getattr(mod, "__name__", "").startswith("stash_jellyfin_proxy") \
+                and getattr(mod, "stash_query", None) is original:
+            monkeypatch.setattr(mod, "stash_query", fake_query)
+    qs = f"includeItemTypes=Series,Movie,MusicVideo,Video&personIds={pid}&recursive=true"
+    request = Request({"type": "http", "method": "GET", "path": "/Items",
+                       "query_string": qs.encode(), "headers": [], "path_params": {}})
+    resp = asyncio.run(items_mod.endpoint_items(request))
+    return calls, _json.loads(resp.body)
+
+
+@pytest.mark.parametrize("pid,key,raw", [
+    ("studio-163", "studios", "163"),
+    ("tagitem-42", "tags", "42"),
+    ("person-3", "performers", "3"),
+])
+def test_person_ids_queries_matching_stash_filter(monkeypatch, pid, key, raw):
+    calls, body = _run_person_ids(monkeypatch, pid)
+    scene_calls = [(q, v) for q, v in calls if "findScenes" in q]
+    assert scene_calls and all(f"{key}: {{value: $pid" in q for q, _ in scene_calls)
+    assert all(v["pid"] == [raw] for _, v in scene_calls)
+    assert body["TotalRecordCount"] == 1
+    assert body["Items"][0]["Id"] == "scene-5"
