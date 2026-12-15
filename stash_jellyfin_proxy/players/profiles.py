@@ -30,6 +30,13 @@ class Profile:
     # Issue #29: present Studio folders as a Series
     # (seasons = scene year) for the same reason. Default on for SenPlayer.
     folders_as_series: bool = False
+    # Infuse shows a scene's studio and genres only as plain text, but it
+    # passes Cast & Crew ids straight through to /Items?personIds=. With
+    # these on, the studio and the scene's genres (per the global genre
+    # settings) are appended to People so a tap opens their scenes. Off by
+    # default: other clients would list them as people.
+    cast_studio: bool = False
+    cast_tags: bool = False
 
 
 # Profiles whose UI doesn't render native Playlist items — exposed in compat
@@ -90,6 +97,8 @@ def load_profiles(sections: Dict[str, Dict[str, str]]) -> List[Profile]:
             default_cfg.get("playlist_native"), _HARDCODED_DEFAULT.playlist_native
         ),
         playlist_as_series=_parse_bool(default_cfg.get("playlist_as_series"), False),
+        cast_studio=_parse_bool(default_cfg.get("cast_studio"), False),
+        cast_tags=_parse_bool(default_cfg.get("cast_tags"), False),
     )
 
     profiles: List[Profile] = []
@@ -115,6 +124,8 @@ def load_profiles(sections: Dict[str, Dict[str, str]]) -> List[Profile]:
             folders_as_series=_parse_bool(
                 body.get("folders_as_series"), name in _FOLDERS_AS_SERIES_PROFILES
             ),
+            cast_studio=_parse_bool(body.get("cast_studio"), False),
+            cast_tags=_parse_bool(body.get("cast_tags"), False),
         ))
     profiles.append(default)
     return profiles
