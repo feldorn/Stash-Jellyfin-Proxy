@@ -240,3 +240,41 @@ def test_rewrite_keeps_cast_keys(monkeypatch, tmp_path):
     assert "cast_studio = true" in text and "cast_tags = false" in text
     infuse = [p for p in runtime.PLAYER_PROFILES if p.name == "infuse"][0]
     assert infuse.cast_studio is True and infuse.cast_tags is False
+
+
+# --- Shared Next Up cache must not leak one client's cast entries ---------------
+
+def test_nextup_cache_not_shared_across_cast_settings(monkeypatch):
+    import time
+    from starlette.requests import Request
+    from stash_jellyfin_proxy.endpoints import views
+
+    async def no_warm():
+        return None
+
+    computed = []
+
+    async def fake_compute(limit):
+        prof = matcher.current_profile()
+        computed.append(prof.cast_studio)
+        return [{"Id": "scene-1", "cast": prof.cast_studio}]
+
+    monkeypatch.setattr(views, "_warm_genre_snapshot", no_warm)
+    monkeypatch.setattr(views, "_compute_nextup", fake_compute)
+    monkeypatch.setattr(runtime, "WATCH_STATE_READ_NEXTUP", True)
+    monkeypatch.setitem(views._NEXTUP_CACHE, "payload", None)
+    monkeypatch.setitem(views._NEXTUP_CACHE, "expires", 0.0)
+    req = Request({"type": "http", "method": "GET", "path": "/Shows/NextUp",
+                   "query_string": b"", "headers": [], "path_params": {}})
+
+    infuse = Profile(name="infuse", user_agent_match="Infuse", performer_type="Person",
+                     poster_format="portrait", cast_studio=True)
+    token = matcher.set_current_profile(infuse)
+    try:
+        first = _json.loads(asyncio.run(views.endpoint_shows_nextup(req)).body)["Items"]
+    finally:
+        matcher.reset_current_profile(token)
+    other = _json.loads(asyncio.run(views.endpoint_shows_nextup(req)).body)["Items"]
+    assert first[0]["cast"] is True
+    assert other[0]["cast"] is False
+    assert computed == [True, False]
