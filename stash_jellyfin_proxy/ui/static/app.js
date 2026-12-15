@@ -735,7 +735,7 @@ async function renderProfileList() {
           <div class="profile-name">[${escapeHtml(p.name)}]</div>
           <div style="color: var(--text-dim); font-size: 12px;">
             ${p.isDefault ? "— default —" : `match: ${escapeHtml(p.userAgentMatch || "(empty)")}`}
-            · ${escapeHtml(p.performerType)} · ${escapeHtml(p.posterFormat)} · playlists: ${escapeHtml(p.playlistMode || "native")}${p.foldersAsSeries ? " · folders as series" : ""}
+            · ${escapeHtml(p.performerType)} · ${escapeHtml(p.posterFormat)} · playlists: ${escapeHtml(p.playlistMode || "native")}${p.foldersAsSeries ? " · folders as series" : ""}${p.castStudio ? " · studio in cast" : ""}${p.castTags ? " · tags in cast" : ""}
           </div>
         </div>
         <div class="profile-actions">
@@ -774,6 +774,8 @@ function openProfileEditor(name) {
   const plMode = existing ? (existing.playlistMode || "native") : "native";
   qsa('input[name=profile-playlist]').forEach((r) => r.checked = r.value === plMode);
   qs("#profile-editor-folders-series").checked = !!(existing && existing.foldersAsSeries);
+  qs("#profile-editor-cast-studio").checked = !!(existing && existing.castStudio);
+  qs("#profile-editor-cast-tags").checked = !!(existing && existing.castTags);
 
   modal.classList.add("open");
 }
@@ -801,6 +803,8 @@ async function saveProfileEditor() {
       posterFormat: posterRadio ? posterRadio.value : "landscape",
       playlistMode: playlistRadio ? playlistRadio.value : "native",
       foldersAsSeries: qs("#profile-editor-folders-series").checked,
+      castStudio: qs("#profile-editor-cast-studio").checked,
+      castTags: qs("#profile-editor-cast-tags").checked,
     });
     toast(`Profile ${name} saved.`, "success");
     closeProfileEditor();

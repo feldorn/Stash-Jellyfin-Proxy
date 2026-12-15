@@ -195,3 +195,48 @@ def test_person_ids_queries_matching_stash_filter(monkeypatch, pid, key, raw):
     assert all(v["pid"] == [raw] for _, v in scene_calls)
     assert body["TotalRecordCount"] == 1
     assert body["Items"][0]["Id"] == "scene-5"
+
+
+# --- Web UI API -------------------------------------------------------------------
+
+def test_profile_dict_exposes_cast_switches():
+    from stash_jellyfin_proxy.ui.api import _profile_dict
+    d = _profile_dict(Profile(name="infuse", user_agent_match="Infuse", performer_type="Person",
+                              poster_format="portrait", cast_studio=True))
+    assert d["castStudio"] is True and d["castTags"] is False
+
+
+def test_save_profile_writes_cast_switches(monkeypatch):
+    from starlette.requests import Request
+    from stash_jellyfin_proxy.ui import api
+
+    written = {}
+    monkeypatch.setattr(api, "_rewrite_player_sections", lambda upd: written.update(upd))
+    monkeypatch.setattr(runtime, "config_sections", {
+        "player.infuse": {"user_agent_match": "Infuse", "cast_tags": "true"}})
+    body = _json.dumps({"name": "infuse", "userAgentMatch": "Infuse", "performerType": "Person",
+                        "posterFormat": "portrait", "castStudio": True, "castTags": False}).encode()
+
+    async def receive():
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    req = Request({"type": "http", "method": "POST", "path": "/api/players/profile",
+                   "headers": [], "query_string": b""}, receive)
+    asyncio.run(api.ui_api_players_save_profile(req))
+    assert written["player.infuse"]["cast_studio"] == "true"
+    assert written["player.infuse"]["cast_tags"] == "false"
+
+
+def test_rewrite_keeps_cast_keys(monkeypatch, tmp_path):
+    from stash_jellyfin_proxy.ui import api
+    cfg = tmp_path / "proxy.conf"
+    cfg.write_text("STASH_URL = x\n\n[player.infuse]\nuser_agent_match = Infuse\n", encoding="utf-8")
+    monkeypatch.setattr(runtime, "CONFIG_FILE", str(cfg))
+    monkeypatch.setattr(runtime, "config_sections", {})
+    monkeypatch.setattr(runtime, "PLAYER_PROFILES", [])
+    api._rewrite_player_sections({"player.infuse": {
+        "user_agent_match": "Infuse", "cast_studio": "true", "cast_tags": "false"}})
+    text = cfg.read_text(encoding="utf-8")
+    assert "cast_studio = true" in text and "cast_tags = false" in text
+    infuse = [p for p in runtime.PLAYER_PROFILES if p.name == "infuse"][0]
+    assert infuse.cast_studio is True and infuse.cast_tags is False
