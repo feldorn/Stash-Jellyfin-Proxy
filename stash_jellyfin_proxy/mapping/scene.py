@@ -15,6 +15,7 @@ from typing import Any, Dict, Optional
 
 from stash_jellyfin_proxy import runtime
 from stash_jellyfin_proxy.mapping.genre import compute_genres
+from stash_jellyfin_proxy.players.matcher import current_profile
 from stash_jellyfin_proxy.util.series import parse_episode
 from stash_jellyfin_proxy.util.sort import sort_name_for
 
@@ -61,6 +62,19 @@ def is_group_favorite(group: Dict[str, Any]) -> bool:
 _GENRE_UNSET = object()
 
 
+def _cast_entry(name: str, role: str, entry_id: str) -> Dict[str, Any]:
+    """Cast & Crew entry for a studio or tag (see cast_studio/cast_tags)."""
+    return {
+        "Name": name,
+        "Type": "Actor",
+        "Role": role,
+        "Id": entry_id,
+        "PrimaryImageTag": entry_id,
+        "ImageTags": {"Primary": entry_id},
+        "ImageBlurHashes": {"Primary": {entry_id: "000000"}},
+    }
+
+
 def format_jellyfin_item(
     scene: Dict[str, Any],
     parent_id: str = "root-scenes",
@@ -105,8 +119,14 @@ def format_jellyfin_item(
     last_played = scene.get("last_played_at") or None
     if not (runtime.WATCH_STATE_READ_PLAYED or resume_seconds > 0):
         last_played = None
+    # Studio/tag Cast & Crew links change People; key them into the ETag only
+    # when on so existing clients keep their cached ETags.
+    profile = current_profile()
+    cast_key = ""
+    if profile.cast_studio or profile.cast_tags:
+        cast_key = f"|cast:{int(profile.cast_studio)}{int(profile.cast_tags)}"
     etag = hashlib.md5(
-        f"{item_id}|{play_count}|{raw_resume}|{last_played or ''}".encode()
+        f"{item_id}|{play_count}|{raw_resume}|{last_played or ''}{cast_key}".encode()
     ).hexdigest()[:16]
 
     # Infuse ignores PlaybackPositionTicks on cold launch unless UserData
@@ -241,6 +261,19 @@ def format_jellyfin_item(
                     person["ImageBlurHashes"] = {"Primary": {person_tag: "000000"}}
                 people_list.append(person)
         item["People"] = people_list
+
+    # Infuse renders Genres/Studios as plain text but passes Cast & Crew ids
+    # straight to /Items?personIds=, which endpoints/items resolves for
+    # studio-/tagitem- ids. Per-profile switches; tags follow the global
+    # genre settings (exactly the scene's Genres).
+    cast_extra = []
+    if profile.cast_studio and studio_obj.get("name") and studio_obj.get("id"):
+        cast_extra.append(_cast_entry(studio_obj["name"], "Studio", f"studio-{studio_obj['id']}"))
+    if profile.cast_tags:
+        for g in item.get("GenreItems", []):
+            cast_extra.append(_cast_entry(g["Name"], "Tag", f"tagitem-{g['Id'][len('genre-'):]}"))
+    if cast_extra:
+        item["People"] = item.get("People", []) + cast_extra
 
     if path:
         item["Path"] = path

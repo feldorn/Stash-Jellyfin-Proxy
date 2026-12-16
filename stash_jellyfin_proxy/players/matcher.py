@@ -9,6 +9,7 @@ matched profile name, first-seen). The Web UI Players tab (Phase 5B)
 consumes this log to surface Connected Players.
 """
 import json
+from contextvars import ContextVar
 import logging
 import threading
 import time
@@ -119,3 +120,25 @@ def ua_log_snapshot() -> Dict[str, Dict]:
     with _lock:
         _load_log_once()
         return dict(_ua_log)
+
+
+# Profile of the client behind the current request, set by
+# middleware.profile.PlayerProfileMiddleware. Lets deep mapping code (scene ->
+# Jellyfin item) honor per-client switches without threading `request`
+# through every caller.
+_current_profile: ContextVar = ContextVar("current_player_profile", default=None)
+
+
+def current_profile() -> Profile:
+    """Profile of the current request's client; the hardcoded default
+    (every optional switch off) outside a request."""
+    return _current_profile.get() or hardcoded_default()
+
+
+def set_current_profile(profile):
+    """Set the request profile; returns the token for reset."""
+    return _current_profile.set(profile)
+
+
+def reset_current_profile(token) -> None:
+    _current_profile.reset(token)

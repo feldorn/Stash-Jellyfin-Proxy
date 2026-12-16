@@ -220,8 +220,12 @@ Playlist and folder shape can also be set per profile:
 | `playlist_native` | on (off for Swiftfin / SenPlayer) | Native `Playlist` type with full create/edit UI; otherwise a `BoxSet` folder |
 | `playlist_as_series` | on for SenPlayer | Each playlist is a one-season Series whose Episodes are its scenes, in playlist order |
 | `folders_as_series` | on for SenPlayer | Each Studio is a Series with one Season per scene year, Episodes in date order |
+| `cast_studio` | off | Adds the scene's studio to Cast & Crew; tapping it lists the studio's scenes |
+| `cast_tags` | off | Adds the scene's genre tags (per `GENRE_MODE`) to Cast & Crew; tapping one lists its scenes |
 
-The Players tab exposes these as **Playlist Display** (native / folder / series) and **Show Studio folders as series**.
+The Players tab exposes these as **Playlist Display** (native / folder / series), **Show Studio folders as series**, and **Show studio / tags in Cast & Crew**.
+
+`cast_studio` / `cast_tags` exist for Infuse, which shows a scene's studio and genres only as plain text but follows Cast & Crew entries: the proxy appends them after the performers (Ids `studio-<id>` / `tagitem-<id>`), and `/Items?PersonIds=` resolves those ids to the studio's or tag's scenes. Which tags appear follows the Genre settings, so the list matches the genres Infuse shows under the title. Other clients would list these entries as people, so leave the switches off for them.
 
 Unique UAs are logged to `<LOG_DIR>/ua_log.json` and surfaced in the Web UI for one-click profile creation.
 

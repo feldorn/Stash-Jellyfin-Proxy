@@ -677,6 +677,18 @@ async def _hero_pool(scene_fields: str, tag_ids_override: list) -> list:
     return pool
 
 
+def person_filter(person_id: str):
+    """Map a PersonIds value to (Stash scene_filter key, numeric id).
+
+    person-/performer-/bare ids are performers; studio- and tagitem- come
+    from the studio/tag Cast & Crew links (cast_studio/cast_tags)."""
+    for prefix, key in (("studio-", "studios"), ("tagitem-", "tags"),
+                        ("person-", "performers"), ("performer-", "performers")):
+        if person_id.startswith(prefix):
+            return key, person_id[len(prefix):]
+    return "performers", person_id
+
+
 async def endpoint_items(request):
     # Refresh the genre allow-list snapshot — format_jellyfin_item reads
     # it sync on each scene. Cached 5 min in mapping.genre so this is a
@@ -765,12 +777,12 @@ async def endpoint_items(request):
         # Infuse uses PersonIds parameter to filter by person/performer
         # Extract the numeric ID from person-123 or just 123 format
         person_id = person_ids.split(',')[0]  # Take first if multiple
-        if person_id.startswith("person-"):
-            performer_id = person_id.replace("person-", "")
-        elif person_id.startswith("performer-"):
-            performer_id = person_id.replace("performer-", "")
-        else:
-            performer_id = person_id
+        # studio-/tagitem- ids come from the Cast & Crew links
+        # (cast_studio/cast_tags profile switches, mapping/scene.py).
+        # Resolved regardless of the switches so a client's cached
+        # People entries never dead-end.
+        person_key, performer_id = person_filter(person_id)
+        person_parent = f"person-{performer_id}" if person_key == "performers" else person_id
 
         # Swiftfin's performer detail page hardcodes limit=20 on its rail
         # and never paginates regardless of TotalRecordCount — there's no
@@ -803,11 +815,11 @@ async def endpoint_items(request):
             )
             total_count = 0
         else:
-            logger.debug(f"PersonIds filter: fetching scenes for performer {performer_id}")
+            logger.debug(f"PersonIds filter: fetching scenes for {person_key} {performer_id}")
 
             count_q = """query CountScenes($pid: [ID!]) {
-                findScenes(scene_filter: {performers: {value: $pid, modifier: INCLUDES}}) { count }
-            }"""
+                findScenes(scene_filter: {%s: {value: $pid, modifier: INCLUDES}}) { count }
+            }""" % person_key
             count_res = await stash_query(count_q, {"pid": [performer_id]})
             total_count = count_res.get("data", {}).get("findScenes", {}).get("count", 0)
 
@@ -815,7 +827,7 @@ async def endpoint_items(request):
 
             q = f"""query FindScenes($pid: [ID!], $page: Int!, $per_page: Int!, $sort: String!, $direction: SortDirectionEnum!) {{
                 findScenes(
-                    scene_filter: {{performers: {{value: $pid, modifier: INCLUDES}}}},
+                    scene_filter: {{{person_key}: {{value: $pid, modifier: INCLUDES}}}},
                     filter: {{page: $page, per_page: $per_page, sort: $sort, direction: $direction}}
                 ) {{
                     scenes {{ {scene_fields} }}
@@ -841,7 +853,7 @@ async def endpoint_items(request):
                     continue
                 if wants_movie_only and is_ep:
                     continue
-                items.append(format_jellyfin_item(s, parent_id=f"person-{performer_id}"))
+                items.append(format_jellyfin_item(s, parent_id=person_parent))
             if (wants_episode_only or wants_movie_only) and len(items) < len(scenes):
                 # See note on the parallel ParentId=performer- branch above:
                 # only override total_count when this page's filter actually
