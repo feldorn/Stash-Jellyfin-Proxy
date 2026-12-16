@@ -774,8 +774,8 @@ async def endpoint_items(request):
         total_count = len(items)
 
     elif person_ids:
-        # Infuse uses PersonIds parameter to filter by person/performer
-        # Extract the numeric ID from person-123 or just 123 format
+        # Infuse uses PersonIds to filter by a Cast & Crew entry: a performer
+        # (person-123, performer-123 or bare 123), or a studio/tag link.
         person_id = person_ids.split(',')[0]  # Take first if multiple
         # studio-/tagitem- ids come from the Cast & Crew links
         # (cast_studio/cast_tags profile switches, mapping/scene.py).
