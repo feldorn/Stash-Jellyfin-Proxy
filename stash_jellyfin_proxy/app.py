@@ -22,6 +22,7 @@ from stash_jellyfin_proxy.errors import ERROR_CONTRACT_HANDLERS
 from stash_jellyfin_proxy.middleware.auth import AuthenticationMiddleware
 from stash_jellyfin_proxy.middleware.logging import RequestLoggingMiddleware
 from stash_jellyfin_proxy.middleware.paths import CaseInsensitivePathMiddleware
+from stash_jellyfin_proxy.middleware.profile import PlayerProfileMiddleware
 
 # --- Endpoint imports ---
 from stash_jellyfin_proxy.endpoints.images import endpoint_image
@@ -280,6 +281,7 @@ middleware = [
     Middleware(RequestLoggingMiddleware),
     Middleware(CaseInsensitivePathMiddleware),
     Middleware(AuthenticationMiddleware),
+    Middleware(PlayerProfileMiddleware),
 ]
 
 # debug=False so Starlette's HTML debug page never leaks tracebacks.

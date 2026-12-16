@@ -1,6 +1,6 @@
 # Stash-Jellyfin Proxy
 
-**Version 7.5.0**
+**Version 7.6.0**
 
 A Python proxy server that lets Jellyfin-compatible media players browse and stream a [Stash](https://stashapp.cc/) library by emulating the Jellyfin HTTP API.
 
@@ -220,8 +220,12 @@ Playlist and folder shape can also be set per profile:
 | `playlist_native` | on (off for Swiftfin / SenPlayer) | Native `Playlist` type with full create/edit UI; otherwise a `BoxSet` folder |
 | `playlist_as_series` | on for SenPlayer | Each playlist is a one-season Series whose Episodes are its scenes, in playlist order |
 | `folders_as_series` | on for SenPlayer | Each Studio is a Series with one Season per scene year, Episodes in date order |
+| `cast_studio` | off | Adds the scene's studio to Cast & Crew; tapping it lists the studio's scenes |
+| `cast_tags` | off | Adds the scene's genre tags (per `GENRE_MODE`) to Cast & Crew; tapping one lists its scenes |
 
-The Players tab exposes these as **Playlist Display** (native / folder / series) and **Show Studio folders as series**.
+The Players tab exposes these as **Playlist Display** (native / folder / series), **Show Studio folders as series**, and **Show studio / tags in Cast & Crew**.
+
+`cast_studio` / `cast_tags` exist for Infuse, which shows a scene's studio and genres only as plain text but follows Cast & Crew entries: the proxy appends them after the performers (Ids `studio-<id>` / `tagitem-<id>`), and `/Items?PersonIds=` resolves those ids to the studio's or tag's scenes. Which tags appear follows the Genre settings, so the list matches the genres Infuse shows under the title. Other clients would list these entries as people, so leave the switches off for them.
 
 Unique UAs are logged to `<LOG_DIR>/ua_log.json` and surfaced in the Web UI for one-click profile creation.
 
@@ -299,6 +303,13 @@ Streaming uses `httpx.AsyncClient.send(stream=True)` + `aiter_bytes()` — byte 
 
 ## Changelog
 
+### v7.6.0
+
+Studio and tags as Cast & Crew links ([#32](https://github.com/feldorn/Stash-Jellyfin-Proxy/pull/32), contributed by @Tscherno). Two new player-profile switches, `cast_studio` and `cast_tags`, add a scene's studio and its genre tags to the Cast & Crew row after the performers. Infuse shows studio and genres only as plain text, but Cast & Crew entries are tappable, so this turns them into links to that studio's or tag's scenes.
+
+- Both switches are off by default on every profile, so nothing changes until you turn them on (Web UI → Players → edit a profile).
+- Which tags appear follows the genre settings (`GENRE_MODE` / `GENRE_PARENT_TAG` / `GENRE_TOP_N`).
+- Per profile, because other clients would list these entries as people. In Infuse, refresh the library to see them.
 ### v7.5.0
 
 Watch-state sync settings ([#31](https://github.com/feldorn/Stash-Jellyfin-Proxy/pull/31), contributed by @Tscherno). New **Watch State** page in the Web UI controls, separately for each direction, how played status, play count and resume position move between Stash and players. All settings default to on, so existing behavior is unchanged.

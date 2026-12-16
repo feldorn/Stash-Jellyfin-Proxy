@@ -59,6 +59,34 @@ behave like it's connected to a real Jellyfin server.
 
 ---
 
+## Count a play by time watched, not by stop position
+
+**Status:** low priority (logged 2026-12-14, found while checking v7.5.0
+on prod). No user report.
+
+**What:** on `/Sessions/Playing/Stopped`, `endpoints/views.py::endpoint_sessions`
+records a play (`sceneAddPlay`) only when the *stop position* is
+≥ 30 s (`MIN_PLAY_SECONDS`), or marks it played when the position is past 90%.
+If the user watches for a while, rewinds to the start and then stops, no
+play is recorded. Example: scene-18 in Infuse, about 2 minutes watched, then rewound
+to 0:01 and stopped. Only the resume position (0.75 s) was saved;
+`play_count` stayed 0 and `last_played_at` stayed empty.
+
+**Fix sketch:** base `watched_meaningfully` on the session's accumulated
+watched time instead of `position_seconds`. The proxy already tracks it
+for `playDuration` (`_consume_watched_delta` / the active-stream entry);
+it needs a per-session total, because the delta resets on each
+Progress report. Keep the position check as a fallback for clients that
+send no Progress reports. The 90% auto-mark-played rule stays
+position-based.
+
+**Caveats:** this changes when plays are recorded, so the Last Played
+sort and Play Count shift slightly for sessions that end near the start.
+It must stay behind `WATCH_STATE_WRITE_PLAYS` (`_record_play` already
+handles that). Add a unit test next to `tests/unit/test_watch_state_writes.py`.
+
+---
+
 ## Abandoned
 
 *(none yet)*
