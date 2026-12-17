@@ -133,7 +133,7 @@ The full list lives in the conf file and the Web UI; the most common keys:
 | Key | Default | Description |
 |---|---|---|
 | `TAG_GROUPS` | empty | comma-separated tags shown as top-level folders |
-| `LATEST_GROUPS` | `Scenes` | which folders feed Infuse "Recently Added": `Scenes`, `Studios`, `Performers`, `Groups`, `Tags` or a `TAG_GROUPS` entry; empty = all |
+| `LATEST_GROUPS` | `Scenes` | which folders feed Infuse "Recently Added": `Scenes`, `Studios`, `Performers`, `Groups`, `Tags`, `Series` or a `TAG_GROUPS` entry; empty = all |
 | `FAVORITE_TAG` | empty | tag used for scene + group favorites (e.g. `Favorite`) |
 | `SERIES_TAG` | `Series` | studios tagged with this become Series libraries |
 | `SERIES_EPISODE_PATTERNS` | empty | newline-separated regex chain for parsing `S##E##` from titles |

@@ -611,13 +611,14 @@ _LATEST_LIBRARY_NAMES = {
     "root-performers": "Performers",
     "root-groups": "Groups",
     "root-tags": "Tags",
+    "root-series": "Series",
 }
 
 
 def is_in_latest_groups(parent_id) -> bool:
     """True when LATEST_GROUPS is empty (every library) or names this
     library: a built-in one by its name (Scenes, Studios, Performers,
-    Groups, Tags) or a TAG_GROUPS entry. Matching ignores case."""
+    Groups, Tags, Series) or a TAG_GROUPS entry. Matching ignores case."""
     if not runtime.LATEST_GROUPS:
         return True
     wanted = {g.strip().lower() for g in runtime.LATEST_GROUPS}
@@ -837,6 +838,33 @@ async def endpoint_latest_items(request):
                     "Key": f"tagitem-{t['id']}",
                 },
             })
+
+    elif parent_id == "root-series":
+        # Newest episodes: scenes whose studio, or an ancestor studio,
+        # carries SERIES_TAG (same rule as mapping.scene.is_series_scene).
+        series_tag_id = await get_or_create_tag(runtime.SERIES_TAG) if runtime.SERIES_TAG else None
+        studio_ids = []
+        if series_tag_id:
+            sres = await stash_query(
+                """query SeriesStudioIds($tid: [ID!]) {
+                    findStudios(studio_filter: {tags: {value: $tid, modifier: INCLUDES}}, filter: {per_page: -1}) {
+                        studios { id }
+                    }
+                }""",
+                {"tid": [series_tag_id]},
+            )
+            studio_ids = [st["id"] for st in
+                          ((sres or {}).get("data") or {}).get("findStudios", {}).get("studios", []) or []]
+        if studio_ids:
+            q = f"""query LatestEpisodes($sids: [ID!], $page: Int!, $per_page: Int!) {{
+                findScenes(
+                    scene_filter: {{studios: {{value: $sids, modifier: INCLUDES, depth: -1}}}},
+                    filter: {{page: $page, per_page: $per_page, sort: "created_at", direction: DESC}}
+                ) {{ scenes {{ {_SCENE_FIELDS} }} }}
+            }}"""
+            res = await stash_query(q, {"sids": studio_ids, "page": 1, "per_page": limit})
+            for s in res.get("data", {}).get("findScenes", {}).get("scenes", []):
+                items.append(format_jellyfin_item(s, parent_id=parent_id))
 
     logger.debug(f"Returning {len(items)} latest items for {parent_id}")
     return JSONResponse(items)
