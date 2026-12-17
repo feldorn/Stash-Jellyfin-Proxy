@@ -604,6 +604,34 @@ async def endpoint_shows_episodes(request):
     return JSONResponse({"Items": items, "TotalRecordCount": len(items)})
 
 
+# Built-in libraries whose "Recently Added" row LATEST_GROUPS can name.
+_LATEST_LIBRARY_NAMES = {
+    "root-scenes": "Scenes",
+    "root-studios": "Studios",
+    "root-performers": "Performers",
+    "root-groups": "Groups",
+    "root-tags": "Tags",
+}
+
+
+def is_in_latest_groups(parent_id) -> bool:
+    """True when LATEST_GROUPS is empty (every library) or names this
+    library: a built-in one by its name (Scenes, Studios, Performers,
+    Groups, Tags) or a TAG_GROUPS entry. Matching ignores case."""
+    if not runtime.LATEST_GROUPS:
+        return True
+    wanted = {g.strip().lower() for g in runtime.LATEST_GROUPS}
+    name = _LATEST_LIBRARY_NAMES.get(parent_id or "")
+    if name:
+        return name.lower() in wanted
+    if parent_id and parent_id.startswith("tag-"):
+        tag_slug = parent_id[4:]
+        for t in runtime.TAG_GROUPS:
+            if t.lower().replace(' ', '-') == tag_slug:
+                return t.lower() in wanted
+    return False
+
+
 async def endpoint_latest_items(request):
     """`GET /Users/{user_id}/Items/Latest` — Recently Added row per
     library. Respects LATEST_GROUPS (if configured, only listed names appear)."""
@@ -613,18 +641,6 @@ async def endpoint_latest_items(request):
     logger.debug(f"Latest items request - ParentId: {parent_id}, Limit: {limit}")
 
     items = []
-
-    def is_in_latest_groups(parent_id):
-        if not runtime.LATEST_GROUPS:
-            return True
-        if parent_id == "root-scenes":
-            return "Scenes" in runtime.LATEST_GROUPS
-        if parent_id and parent_id.startswith("tag-"):
-            tag_slug = parent_id[4:]
-            for t in runtime.TAG_GROUPS:
-                if t.lower().replace(' ', '-') == tag_slug:
-                    return t in runtime.LATEST_GROUPS
-        return not runtime.LATEST_GROUPS
 
     if not is_in_latest_groups(parent_id):
         logger.debug(f"Skipping latest for {parent_id} (not in LATEST_GROUPS)")
@@ -763,7 +779,37 @@ async def endpoint_latest_items(request):
             }
             items.append(item)
 
-    # root-tags has no meaningful "latest"
+    elif parent_id == "root-tags":
+        # Newest tags that have scenes, as tag folders (same Id shape as
+        # the Tags > All Tags listing, so a tap opens the tag's scenes).
+        q = """query FindTags($page: Int!, $per_page: Int!) {
+            findTags(
+                tag_filter: {scene_count: {value: 0, modifier: GREATER_THAN}},
+                filter: {page: $page, per_page: $per_page, sort: "created_at", direction: DESC}
+            ) {
+                tags { id name scene_count image_path favorite }
+            }
+        }"""
+        res = await stash_query(q, {"page": 1, "per_page": limit})
+        for t in res.get("data", {}).get("findTags", {}).get("tags", []):
+            items.append({
+                "Name": t["name"],
+                "Id": f"tagitem-{t['id']}",
+                "ServerId": runtime.SERVER_ID,
+                "Type": "BoxSet",
+                "IsFolder": True,
+                "CollectionType": "movies",
+                "ChildCount": t.get("scene_count", 0),
+                "ImageTags": {"Primary": "img"},
+                "ImageBlurHashes": {"Primary": {"img": "000000"}},
+                "PrimaryImageAspectRatio": 0.6667,
+                "BackdropImageTags": [],
+                "UserData": {
+                    "PlaybackPositionTicks": 0, "PlayCount": 0,
+                    "IsFavorite": bool(t.get("favorite")), "Played": False,
+                    "Key": f"tagitem-{t['id']}",
+                },
+            })
 
     logger.debug(f"Returning {len(items)} latest items for {parent_id}")
     return JSONResponse(items)
