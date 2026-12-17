@@ -18,10 +18,14 @@ import os
 import random
 from typing import Any, Dict, List, Optional
 
+from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from stash_jellyfin_proxy import runtime
 from stash_jellyfin_proxy.mapping.scene import format_jellyfin_item, is_group_favorite
+from stash_jellyfin_proxy.endpoints.favorite_rails import (
+    favorite_rail, favorite_rail_kind, series_studio_exclusion,
+)
 from stash_jellyfin_proxy.stash.client import stash_query
 from stash_jellyfin_proxy.stash.tags import get_or_create_tag
 from stash_jellyfin_proxy.stash.query_helpers import (
@@ -582,6 +586,9 @@ def _filter_var_defs(filter_vars: dict) -> tuple:
     if "_filter_fav_id" in filter_vars:
         defs.append("$_filter_fav_id: [ID!]")
         args.append("_filter_fav_id")
+    if "_filter_series_studios" in filter_vars:
+        defs.append("$_filter_series_studios: [ID!]")
+        args.append("_filter_series_studios")
     return (", " + ", ".join(defs) if defs else "",
             ", " + ", ".join(args) if args else "")
 
@@ -764,13 +771,30 @@ async def endpoint_items(request):
 
     if ids:
         # Specific items requested
-        id_list = ids.split(',')
-        for iid in id_list:
-            q = f"""query FindScene($id: ID!) {{ findScene(id: $id) {{ {scene_fields} }} }}"""
-            res = await stash_query(q, {"id": iid})
-            scene = res.get("data", {}).get("findScene")
-            if scene:
-                items.append(format_jellyfin_item(scene))
+        # Clients (Infuse) also pass non-scene ids here: series-, studio-,
+        # tagitem-, person- ... and placeholders like "unknown". Only scene
+        # ids may go to findScene; Stash rejects anything non-numeric with
+        # a strconv.Atoi error. Other known ids reuse the single-item
+        # handler, unknown shapes are skipped.
+        for iid in (i.strip() for i in ids.split(',')):
+            if not iid:
+                continue
+            numeric = iid[len("scene-"):] if iid.startswith("scene-") else iid
+            if numeric.isdigit():
+                q = f"""query FindScene($id: ID!) {{ findScene(id: $id) {{ {scene_fields} }} }}"""
+                res = await stash_query(q, {"id": numeric})
+                scene = res.get("data", {}).get("findScene")
+                if scene:
+                    items.append(format_jellyfin_item(scene))
+            elif iid.startswith(_ITEM_ID_PREFIXES):
+                sub = Request({**request.scope, "path_params": {"item_id": iid}})
+                resp = await endpoint_item_details(sub)
+                if resp.status_code == 200:
+                    body = _json_loads(resp.body)
+                    if isinstance(body, dict) and body.get("Id"):
+                        items.append(body)
+            else:
+                logger.debug(f"Items Ids: skipping unsupported id '{iid}'")
         total_count = len(items)
 
     elif person_ids:
@@ -1226,7 +1250,7 @@ async def endpoint_items(request):
                     studio_filter: {tags: {value: $tid, modifier: INCLUDES}},
                     filter: {page: $page, per_page: $per_page, sort: $sort, direction: $direction}
                 ) {
-                    studios { id name image_path scene_count }
+                    studios { id name image_path scene_count favorite }
                 }
             }"""
             folder_sort, folder_dir = get_stash_sort_params(request, context="folders")
@@ -1248,7 +1272,7 @@ async def endpoint_items(request):
                     "BackdropImageTags": ["img"],
                     "UserData": {
                         "PlaybackPositionTicks": 0, "PlayCount": 0,
-                        "IsFavorite": False, "Played": False,
+                        "IsFavorite": bool(s.get("favorite")), "Played": False,
                         "Key": f"series-{s['id']}",
                     },
                 })
@@ -2110,6 +2134,17 @@ async def endpoint_items(request):
         else:
             logger.warning(f"Tag slug '{tag_slug}' not found in runtime.TAG_GROUPS config")
 
+    elif (not parent_id and not ids and not person_ids and not search_term
+          and filter_favorites and favorite_rail_kind(include_types_lower)):
+        # Infuse favorites screen: one IsFavorite probe per type. Series,
+        # Episode and BoxSet are served from Stash favorites here.
+        folder_sort, folder_dir = get_stash_sort_params(request, context="folders")
+        items, total_count = await favorite_rail(
+            favorite_rail_kind(include_types_lower), start_index, limit,
+            scene_fields=scene_fields, sort_field=sort_field, sort_direction=sort_direction,
+            folder_sort=folder_sort, folder_dir=folder_dir,
+        )
+
     elif not parent_id and not ids and not person_ids and not search_term:
         # Global query with no parent - used by clients for home screen, search filters, etc.
         # Distinguish Movie (→ Groups/BoxSets) from Video (→ Scenes) to avoid duplicates.
@@ -2171,6 +2206,13 @@ async def endpoint_items(request):
                 filter_played=filter_played,
                 filter_unplayed=filter_unplayed,
             )
+            if filter_favorites and filter_parts:
+                # Favorite episodes get their own rail; keep them out of
+                # the Movie favorites so each shows up exactly once.
+                excl_part, excl_vars = await series_studio_exclusion()
+                if excl_part:
+                    filter_parts.append(excl_part)
+                    filter_vars.update(excl_vars)
             # Played/Unplayed is a scene-level request even when it yields no
             # clause (WATCH_STATE_READ_FILTERS off → "Unplayed" = all scenes),
             # so it must still route to findScenes rather than Groups.
@@ -2594,6 +2636,16 @@ async def _fetch_studio_packet(studio_id: str) -> Optional[Dict[str, Any]]:
     out["_scene_count"] = int(studio.get("scene_count") or 0)
     out["_name"] = studio.get("name") or f"Studio {studio_id}"
     return out
+
+
+_json_loads = json.loads  # endpoint_items shadows `json` with a local import
+
+# Id prefixes endpoint_item_details knows how to answer.
+_ITEM_ID_PREFIXES = (
+    "series-", "season-", "studio-", "performer-", "person-", "group-",
+    "tagitem-", "tag-", "tags-", "root-", "filters-", "filter-",
+    "playlist-", "fseason-", "plseason-",
+)
 
 
 async def endpoint_item_details(request):
@@ -3172,6 +3224,10 @@ async def endpoint_item_details(request):
         numeric_id = item_id.replace("scene-", "")
     else:
         numeric_id = extract_numeric_id(item_id)
+    if not numeric_id.isdigit():
+        # e.g. "unknown", "folder": not a Stash id, don't let Stash choke on it
+        logger.debug(f"Item details: unsupported id '{item_id}'")
+        return JSONResponse({"error": "Not found"}, status_code=404)
 
     q = f"""query FindScene($id: ID!) {{ findScene(id: $id) {{ {scene_fields} }} }}"""
     res = await stash_query(q, {"id": numeric_id})
