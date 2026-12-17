@@ -1,6 +1,6 @@
 # Stash-Jellyfin Proxy
 
-**Version 7.6.0**
+**Version 7.7.0**
 
 A Python proxy server that lets Jellyfin-compatible media players browse and stream a [Stash](https://stashapp.cc/) library by emulating the Jellyfin HTTP API.
 
@@ -302,6 +302,13 @@ Streaming uses `httpx.AsyncClient.send(stream=True)` + `aiter_bytes()` — byte 
 - **Series CollectionType is per-client**: only Swiftfin gets native `tvshows` navigation. Infuse and SenPlayer fall back to a flat BoxSet because their `tvshows` renderer shows a blank folder.
 
 ## Changelog
+
+### v7.7.0
+
+Recently Added for every library ([#33](https://github.com/feldorn/Stash-Jellyfin-Proxy/pull/33), contributed by @Tscherno). `LATEST_GROUPS` now accepts every built-in library (`Scenes`, `Studios`, `Performers`, `Groups`, `Tags`) as well as `TAG_GROUPS` entries, and matching ignores case. Before, only `Scenes` and tag groups were recognised, so Studios, Performers and Groups folders stayed empty in Infuse whenever the setting had a value.
+
+- New: the Tags library has a Recently Added row (newest tags that have scenes). Playlist tags are left out, as in Tags > All Tags.
+- The default stays `Scenes`, so nothing changes until you edit the setting. Empty still means every library.
 
 ### v7.6.0
 
