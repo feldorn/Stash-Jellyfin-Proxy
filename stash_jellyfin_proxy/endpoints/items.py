@@ -18,6 +18,7 @@ import os
 import random
 from typing import Any, Dict, List, Optional
 
+from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from stash_jellyfin_proxy import runtime
@@ -764,13 +765,30 @@ async def endpoint_items(request):
 
     if ids:
         # Specific items requested
-        id_list = ids.split(',')
-        for iid in id_list:
-            q = f"""query FindScene($id: ID!) {{ findScene(id: $id) {{ {scene_fields} }} }}"""
-            res = await stash_query(q, {"id": iid})
-            scene = res.get("data", {}).get("findScene")
-            if scene:
-                items.append(format_jellyfin_item(scene))
+        # Clients (Infuse) also pass non-scene ids here: series-, studio-,
+        # tagitem-, person- ... and placeholders like "unknown". Only scene
+        # ids may go to findScene; Stash rejects anything non-numeric with
+        # a strconv.Atoi error. Other known ids reuse the single-item
+        # handler, unknown shapes are skipped.
+        for iid in (i.strip() for i in ids.split(',')):
+            if not iid:
+                continue
+            numeric = iid[len("scene-"):] if iid.startswith("scene-") else iid
+            if numeric.isdigit():
+                q = f"""query FindScene($id: ID!) {{ findScene(id: $id) {{ {scene_fields} }} }}"""
+                res = await stash_query(q, {"id": numeric})
+                scene = res.get("data", {}).get("findScene")
+                if scene:
+                    items.append(format_jellyfin_item(scene))
+            elif iid.startswith(_ITEM_ID_PREFIXES):
+                sub = Request({**request.scope, "path_params": {"item_id": iid}})
+                resp = await endpoint_item_details(sub)
+                if resp.status_code == 200:
+                    body = _json_loads(resp.body)
+                    if isinstance(body, dict) and body.get("Id"):
+                        items.append(body)
+            else:
+                logger.debug(f"Items Ids: skipping unsupported id '{iid}'")
         total_count = len(items)
 
     elif person_ids:
@@ -2596,6 +2614,16 @@ async def _fetch_studio_packet(studio_id: str) -> Optional[Dict[str, Any]]:
     return out
 
 
+_json_loads = json.loads  # endpoint_items shadows `json` with a local import
+
+# Id prefixes endpoint_item_details knows how to answer.
+_ITEM_ID_PREFIXES = (
+    "series-", "season-", "studio-", "performer-", "person-", "group-",
+    "tagitem-", "tag-", "tags-", "root-", "filters-", "filter-",
+    "playlist-", "fseason-", "plseason-",
+)
+
+
 async def endpoint_item_details(request):
     from stash_jellyfin_proxy.mapping.genre import genre_allowed_names
     await genre_allowed_names()
@@ -3172,6 +3200,10 @@ async def endpoint_item_details(request):
         numeric_id = item_id.replace("scene-", "")
     else:
         numeric_id = extract_numeric_id(item_id)
+    if not numeric_id.isdigit():
+        # e.g. "unknown", "folder": not a Stash id, don't let Stash choke on it
+        logger.debug(f"Item details: unsupported id '{item_id}'")
+        return JSONResponse({"error": "Not found"}, status_code=404)
 
     q = f"""query FindScene($id: ID!) {{ findScene(id: $id) {{ {scene_fields} }} }}"""
     res = await stash_query(q, {"id": numeric_id})
