@@ -31,6 +31,7 @@ def stash(monkeypatch):
     monkeypatch.setattr(views, "stash_query", fake_query)
     monkeypatch.setattr(views, "_warm_genre_snapshot", no_warm)
     monkeypatch.setattr(runtime, "TAG_GROUPS", ["Watchlist", "German"])
+    monkeypatch.setattr(runtime, "PLAYLIST_PARENT_TAG", "")
     return calls
 
 
@@ -67,3 +68,33 @@ def test_tags_library_returns_newest_tags(stash, monkeypatch):
     assert [i["Id"] for i in items] == ["tagitem-7"]
     assert items[0]["IsFolder"] is True
     assert items[0]["UserData"]["IsFavorite"] is True
+
+
+def test_tags_library_hides_playlist_tags(monkeypatch):
+    """The playlist parent and its children stay out of the Tags row,
+    as they do in Tags > All Tags."""
+    seen = []
+
+    async def fake_query(query, variables=None):
+        seen.append((query, variables))
+        return {"data": {"findTags": {"tags": [
+            {"id": "50", "name": "Playlists", "scene_count": 9, "image_path": None, "favorite": False},
+            {"id": "7", "name": "Outdoor", "scene_count": 3, "image_path": None, "favorite": False},
+        ]}}}
+
+    async def fake_tag(name):
+        assert name == "Playlists"
+        return "50"
+
+    async def no_warm():
+        return None
+
+    monkeypatch.setattr(views, "stash_query", fake_query)
+    monkeypatch.setattr(views, "get_or_create_tag", fake_tag)
+    monkeypatch.setattr(views, "_warm_genre_snapshot", no_warm)
+    monkeypatch.setattr(runtime, "PLAYLIST_PARENT_TAG", "Playlists")
+    monkeypatch.setattr(runtime, "LATEST_GROUPS", [])
+    res = asyncio.run(views.endpoint_latest_items(_request("root-tags")))
+    assert [i["Id"] for i in json.loads(res.body)] == ["tagitem-7"]
+    query, variables = seen[0]
+    assert "EXCLUDES" in query and variables["hidden"] == ["50"]

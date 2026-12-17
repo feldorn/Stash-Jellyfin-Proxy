@@ -782,16 +782,43 @@ async def endpoint_latest_items(request):
     elif parent_id == "root-tags":
         # Newest tags that have scenes, as tag folders (same Id shape as
         # the Tags > All Tags listing, so a tap opens the tag's scenes).
-        q = """query FindTags($page: Int!, $per_page: Int!) {
-            findTags(
-                tag_filter: {scene_count: {value: 0, modifier: GREATER_THAN}},
-                filter: {page: $page, per_page: $per_page, sort: "created_at", direction: DESC}
-            ) {
-                tags { id name scene_count image_path favorite }
-            }
-        }"""
-        res = await stash_query(q, {"page": 1, "per_page": limit})
-        for t in res.get("data", {}).get("findTags", {}).get("tags", []):
+        # Like All Tags, hide the playlist parent and its children: a new
+        # playlist is a new tag and would otherwise top this row.
+        playlist_parent_id = (
+            await get_or_create_tag(runtime.PLAYLIST_PARENT_TAG)
+            if runtime.PLAYLIST_PARENT_TAG else None
+        )
+        if playlist_parent_id:
+            q = """query FindTags($page: Int!, $per_page: Int!, $hidden: [ID!]) {
+                findTags(
+                    tag_filter: {
+                        scene_count: {value: 0, modifier: GREATER_THAN},
+                        parents: {value: $hidden, modifier: EXCLUDES}
+                    },
+                    filter: {page: $page, per_page: $per_page, sort: "created_at", direction: DESC}
+                ) {
+                    tags { id name scene_count image_path favorite }
+                }
+            }"""
+            # +1: the parent itself passes the EXCLUDES filter and is
+            # dropped below.
+            qvars = {"page": 1, "per_page": limit + 1, "hidden": [playlist_parent_id]}
+        else:
+            q = """query FindTags($page: Int!, $per_page: Int!) {
+                findTags(
+                    tag_filter: {scene_count: {value: 0, modifier: GREATER_THAN}},
+                    filter: {page: $page, per_page: $per_page, sort: "created_at", direction: DESC}
+                ) {
+                    tags { id name scene_count image_path favorite }
+                }
+            }"""
+            qvars = {"page": 1, "per_page": limit}
+        res = await stash_query(q, qvars)
+        tags = [
+            t for t in res.get("data", {}).get("findTags", {}).get("tags", [])
+            if not (playlist_parent_id and t.get("id") == playlist_parent_id)
+        ][:limit]
+        for t in tags:
             items.append({
                 "Name": t["name"],
                 "Id": f"tagitem-{t['id']}",
