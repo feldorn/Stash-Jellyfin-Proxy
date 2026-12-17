@@ -36,8 +36,10 @@ def favorite_rail_kind(include_types_lower: List[str]) -> Optional[str]:
 
 
 async def series_studio_ids() -> List[str]:
-    """IDs of studios tagged SERIES_TAG. Child studios are covered by
-    callers via `depth: -1` on the studios criterion."""
+    """IDs of studios tagged SERIES_TAG. Callers cover their direct child
+    studios with `depth: 1` on the studios criterion. Not -1: _SCENE_FIELDS
+    only fetches studio + parent_studio, so is_series_scene can't see a
+    deeper ancestor and would type such a scene Movie (audit §3.5)."""
     if not runtime.SERIES_TAG:
         return []
     tag_id = await get_or_create_tag(runtime.SERIES_TAG)
@@ -61,7 +63,7 @@ async def series_studio_exclusion() -> Tuple[Optional[str], Dict[str, Any]]:
     ids = await series_studio_ids()
     if not ids:
         return None, {}
-    return ("studios: {value: $_filter_series_studios, modifier: EXCLUDES, depth: -1}",
+    return ("studios: {value: $_filter_series_studios, modifier: EXCLUDES, depth: 1}",
             {"_filter_series_studios": ids})
 
 
@@ -147,7 +149,7 @@ async def _episode_rail(start_index, limit, scene_fields, sort_field, sort_direc
         f"""query FavEpisodes($fav: [ID!], $sids: [ID!], $page: Int!, $per_page: Int!, $sort: String!, $direction: SortDirectionEnum!) {{
             findScenes(
                 scene_filter: {{tags: {{value: $fav, modifier: INCLUDES, depth: -1}},
-                               studios: {{value: $sids, modifier: INCLUDES, depth: -1}}}},
+                               studios: {{value: $sids, modifier: INCLUDES, depth: 1}}}},
                 filter: {{page: $page, per_page: $per_page, sort: $sort, direction: $direction}}
             ) {{ count scenes {{ {scene_fields} }} }}
         }}""",

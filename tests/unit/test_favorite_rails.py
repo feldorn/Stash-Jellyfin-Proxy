@@ -69,3 +69,14 @@ def test_series_and_tag_toggles_write_native_flags(monkeypatch):
     assert calls[0][1] == {"input": {"id": "42", "favorite": True}}
     assert "tagUpdate" in calls[1][0]
     assert calls[1][1] == {"input": {"id": "7", "favorite": False}}
+
+
+def test_series_exclusion_covers_one_studio_level(monkeypatch, plumbing):
+    """depth: 1, not -1: the scene mapper only sees studio + parent_studio,
+    so deeper descendants must stay Movies (audit §3.5 consistency)."""
+    async def ids():
+        return ["12"]
+    monkeypatch.setattr(favorite_rails, "series_studio_ids", ids)
+    part, variables = asyncio.run(favorite_rails.series_studio_exclusion())
+    assert "EXCLUDES, depth: 1}" in part
+    assert variables == {"_filter_series_studios": ["12"]}
