@@ -1,6 +1,6 @@
 # Stash-Jellyfin Proxy
 
-**Version 7.7.0**
+**Version 7.8.0**
 
 A Python proxy server that lets Jellyfin-compatible media players browse and stream a [Stash](https://stashapp.cc/) library by emulating the Jellyfin HTTP API.
 
@@ -305,6 +305,14 @@ Streaming uses `httpx.AsyncClient.send(stream=True)` + `aiter_bytes()` — byte 
 - **Series CollectionType is per-client**: only Swiftfin gets native `tvshows` navigation. Infuse and SenPlayer fall back to a flat BoxSet because their `tvshows` renderer shows a blank folder.
 
 ## Changelog
+
+### v7.8.0
+
+Infuse favorites, Series Recently Added, and fewer Stash errors (all contributed by @Tscherno).
+
+- **Favorites screen** ([#36](https://github.com/feldorn/Stash-Jellyfin-Proxy/pull/36)): Infuse's Series, Episodes and Collections sections now fill in. Series = Series-tagged studios marked favorite in Stash; Episodes = favorite-tagged scenes from those studios (left out of Movies, so each shows once); Collections = tags marked favorite in Stash, without the proxy's own marker tags. Favorite performers open as folders instead of failing to play. The heart on a series or a tag now sets that studio's or tag's favorite flag in Stash.
+- **Series Recently Added** ([#34](https://github.com/feldorn/Stash-Jellyfin-Proxy/pull/34)): the Series library's Recently Added folder lists the newest episodes. `LATEST_GROUPS` accepts `Series`.
+- **Item lookups** ([#35](https://github.com/feldorn/Stash-Jellyfin-Proxy/pull/35)): Infuse also looks up series, studios, tags and people through `/Items?Ids=`. These now return the right items instead of failing, and Stash no longer logs `strconv.Atoi` errors for them.
 
 ### v7.7.0
 
