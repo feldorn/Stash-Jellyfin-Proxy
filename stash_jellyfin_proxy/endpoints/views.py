@@ -840,8 +840,11 @@ async def endpoint_latest_items(request):
             })
 
     elif parent_id == "root-series":
-        # Newest episodes: scenes whose studio, or an ancestor studio,
-        # carries SERIES_TAG (same rule as mapping.scene.is_series_scene).
+        # Newest episodes: scenes whose studio, or its parent studio,
+        # carries SERIES_TAG. depth: 1 (not -1) because _SCENE_FIELDS only
+        # fetches studio + parent_studio, so is_series_scene can't see a
+        # deeper ancestor; going deeper would put Movie-typed scenes in
+        # this Episode row (audit §3.5 consistency rule).
         series_tag_id = await get_or_create_tag(runtime.SERIES_TAG) if runtime.SERIES_TAG else None
         studio_ids = []
         if series_tag_id:
@@ -858,7 +861,7 @@ async def endpoint_latest_items(request):
         if studio_ids:
             q = f"""query LatestEpisodes($sids: [ID!], $page: Int!, $per_page: Int!) {{
                 findScenes(
-                    scene_filter: {{studios: {{value: $sids, modifier: INCLUDES, depth: -1}}}},
+                    scene_filter: {{studios: {{value: $sids, modifier: INCLUDES, depth: 1}}}},
                     filter: {{page: $page, per_page: $per_page, sort: "created_at", direction: DESC}}
                 ) {{ scenes {{ {_SCENE_FIELDS} }} }}
             }}"""

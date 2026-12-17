@@ -136,4 +136,4 @@ def test_series_row_returns_newest_episodes(monkeypatch):
     items = json.loads(resp.body)
     assert [i["Id"] for i in items] == ["scene-5"]
     assert items[0]["Type"] == "Episode"
-    assert "depth: -1" in queries[-1][0] and queries[-1][1]["sids"] == ["1826"]
+    assert "depth: 1}" in queries[-1][0] and queries[-1][1]["sids"] == ["1826"]
