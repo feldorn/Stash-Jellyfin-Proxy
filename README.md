@@ -50,6 +50,9 @@ Per-client behavior (poster aspect, performer item type, library `CollectionType
 - **Scenes** and **Groups**: tag-based via `FAVORITE_TAG` (auto-created in Stash on first toggle, case-insensitive match against existing tags). `movieUpdate` mutation under the hood for groups.
 - **Performers**: native Stash `favorite` boolean
 - **Studios**: `studioUpdate` mutation
+- **Series** (SERIES-tagged studios): the studio's native `favorite` flag
+- **Tags**: native Stash tag `favorite` flag (`tagUpdate`)
+- **Favorites screen** (Infuse asks once per type): Movies = favorite scenes that aren't series episodes, Episodes = favorite series scenes, Series = favorite SERIES studios, Collections = favorite tags (plumbing tags like `FAVORITE_TAG`, `SERIES_TAG` and `TAG_GROUPS` left out), People = favorite performers.
 - All favorite toggles return a full `UserItemDataDto` so client UI reconciles correctly without a navigation round-trip.
 
 ### Web UI (port 8097)
