@@ -322,7 +322,7 @@ async def endpoint_persons(request):
             total_count = count_res.get("data", {}).get("findPerformers", {}).get("count", 0)
             q = """query FindPerformers($q: String!, $page: Int!, $per_page: Int!, $sort: String!, $direction: SortDirectionEnum!) {
                 findPerformers(filter: {q: $q, page: $page, per_page: $per_page, sort: $sort, direction: $direction}) {
-                    performers { id name image_path scene_count }
+                    performers { id name image_path scene_count favorite }
                 }
             }"""
             res = await stash_query(q, {"q": clean_search, "page": page, "per_page": limit, "sort": folder_sort, "direction": folder_dir})
@@ -336,7 +336,7 @@ async def endpoint_persons(request):
                     performer_filter: {filter_favorites: true},
                     filter: {page: $page, per_page: $per_page, sort: $sort, direction: $direction}
                 ) {
-                    performers { id name image_path scene_count }
+                    performers { id name image_path scene_count favorite }
                 }
             }"""
             res = await stash_query(q, {"page": page, "per_page": limit, "sort": folder_sort, "direction": folder_dir})
@@ -347,7 +347,7 @@ async def endpoint_persons(request):
             total_count = count_res.get("data", {}).get("findPerformers", {}).get("count", 0)
             q = """query FindPerformers($page: Int!, $per_page: Int!, $sort: String!, $direction: SortDirectionEnum!) {
                 findPerformers(filter: {page: $page, per_page: $per_page, sort: $sort, direction: $direction}) {
-                    performers { id name image_path scene_count }
+                    performers { id name image_path scene_count favorite }
                 }
             }"""
             res = await stash_query(q, {"page": page, "per_page": limit, "sort": folder_sort, "direction": folder_dir})
@@ -365,8 +365,21 @@ async def endpoint_persons(request):
                 "ImageBlurHashes": {"Primary": {"img": "000000"}},
                 "BackdropImageTags": [],
             }
+            if item_type == "BoxSet":
+                # Without IsFolder a BoxSet is treated as a playable leaf:
+                # Infuse then asks for PlaybackInfo on performer-<id> and
+                # fails. Mirror the shape used by the /Items performer rows.
+                item["IsFolder"] = True
+                item["CollectionType"] = "movies"
+                item["PrimaryImageAspectRatio"] = 0.6667
             if p.get("scene_count") is not None:
                 item["ChildCount"] = p["scene_count"]
+                item["RecursiveItemCount"] = p["scene_count"]
+            item["UserData"] = {
+                "PlaybackPositionTicks": 0, "PlayCount": 0,
+                "IsFavorite": bool(p.get("favorite")) or filter_favorites,
+                "Played": False, "Key": f"performer-{p['id']}",
+            }
             items.append(item)
         return JSONResponse({"Items": items, "TotalRecordCount": total_count, "StartIndex": start_index})
     except Exception as e:

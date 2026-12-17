@@ -23,6 +23,9 @@ from starlette.responses import JSONResponse
 
 from stash_jellyfin_proxy import runtime
 from stash_jellyfin_proxy.mapping.scene import format_jellyfin_item, is_group_favorite
+from stash_jellyfin_proxy.endpoints.favorite_rails import (
+    favorite_rail, favorite_rail_kind, series_studio_exclusion,
+)
 from stash_jellyfin_proxy.stash.client import stash_query
 from stash_jellyfin_proxy.stash.tags import get_or_create_tag
 from stash_jellyfin_proxy.stash.query_helpers import (
@@ -583,6 +586,9 @@ def _filter_var_defs(filter_vars: dict) -> tuple:
     if "_filter_fav_id" in filter_vars:
         defs.append("$_filter_fav_id: [ID!]")
         args.append("_filter_fav_id")
+    if "_filter_series_studios" in filter_vars:
+        defs.append("$_filter_series_studios: [ID!]")
+        args.append("_filter_series_studios")
     return (", " + ", ".join(defs) if defs else "",
             ", " + ", ".join(args) if args else "")
 
@@ -1244,7 +1250,7 @@ async def endpoint_items(request):
                     studio_filter: {tags: {value: $tid, modifier: INCLUDES}},
                     filter: {page: $page, per_page: $per_page, sort: $sort, direction: $direction}
                 ) {
-                    studios { id name image_path scene_count }
+                    studios { id name image_path scene_count favorite }
                 }
             }"""
             folder_sort, folder_dir = get_stash_sort_params(request, context="folders")
@@ -1266,7 +1272,7 @@ async def endpoint_items(request):
                     "BackdropImageTags": ["img"],
                     "UserData": {
                         "PlaybackPositionTicks": 0, "PlayCount": 0,
-                        "IsFavorite": False, "Played": False,
+                        "IsFavorite": bool(s.get("favorite")), "Played": False,
                         "Key": f"series-{s['id']}",
                     },
                 })
@@ -2128,6 +2134,17 @@ async def endpoint_items(request):
         else:
             logger.warning(f"Tag slug '{tag_slug}' not found in runtime.TAG_GROUPS config")
 
+    elif (not parent_id and not ids and not person_ids and not search_term
+          and filter_favorites and favorite_rail_kind(include_types_lower)):
+        # Infuse favorites screen: one IsFavorite probe per type. Series,
+        # Episode and BoxSet are served from Stash favorites here.
+        folder_sort, folder_dir = get_stash_sort_params(request, context="folders")
+        items, total_count = await favorite_rail(
+            favorite_rail_kind(include_types_lower), start_index, limit,
+            scene_fields=scene_fields, sort_field=sort_field, sort_direction=sort_direction,
+            folder_sort=folder_sort, folder_dir=folder_dir,
+        )
+
     elif not parent_id and not ids and not person_ids and not search_term:
         # Global query with no parent - used by clients for home screen, search filters, etc.
         # Distinguish Movie (→ Groups/BoxSets) from Video (→ Scenes) to avoid duplicates.
@@ -2189,6 +2206,13 @@ async def endpoint_items(request):
                 filter_played=filter_played,
                 filter_unplayed=filter_unplayed,
             )
+            if filter_favorites and filter_parts:
+                # Favorite episodes get their own rail; keep them out of
+                # the Movie favorites so each shows up exactly once.
+                excl_part, excl_vars = await series_studio_exclusion()
+                if excl_part:
+                    filter_parts.append(excl_part)
+                    filter_vars.update(excl_vars)
             # Played/Unplayed is a scene-level request even when it yields no
             # clause (WATCH_STATE_READ_FILTERS off → "Unplayed" = all scenes),
             # so it must still route to findScenes rather than Groups.

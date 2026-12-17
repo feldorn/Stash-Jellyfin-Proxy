@@ -3,6 +3,8 @@
 Favorites delegate to different Stash fields per entity type:
  - Scenes + Groups: tag toggle with FAVORITE_TAG
  - Performers + Studios: native `favorite` boolean via the update mutation
+ - Series (SERIES-tagged studios): the studio's native `favorite` flag
+ - Tags (tagitem-<id>): the tag's native `favorite` flag
 
 Played/unplayed use sceneAddPlay / sceneDeletePlay and resume-time reset.
 """
@@ -141,6 +143,16 @@ async def _toggle_studio_favorite(item_id: str, add: bool) -> bool:
     return True
 
 
+async def _toggle_tag_favorite(item_id: str, add: bool) -> bool:
+    tid = item_id.replace("tagitem-", "")
+    await stash_query(
+        """mutation TagUpdate($input: TagUpdateInput!) { tagUpdate(input: $input) { id favorite } }""",
+        {"input": {"id": tid, "favorite": add}},
+    )
+    logger.info(f"{'★ Favorited' if add else '☆ Unfavorited'} tag: {item_id}")
+    return True
+
+
 def _favorite_response(item_id: str, is_favorite: bool) -> JSONResponse:
     return JSONResponse({
         "IsFavorite": is_favorite,
@@ -174,6 +186,11 @@ async def endpoint_user_item_favorite(request):
             succeeded = await _toggle_performer_favorite(item_id, add=True)
         elif item_id.startswith("studio-"):
             succeeded = await _toggle_studio_favorite(item_id, add=True)
+        elif item_id.startswith("series-"):
+            succeeded = await _toggle_studio_favorite(
+                "studio-" + item_id.replace("series-", ""), add=True)
+        elif item_id.startswith("tagitem-"):
+            succeeded = await _toggle_tag_favorite(item_id, add=True)
     except Exception as e:
         logger.error(f"Error favoriting {item_id}: {e}")
         succeeded = False
@@ -201,6 +218,11 @@ async def endpoint_user_item_unfavorite(request):
             succeeded = await _toggle_performer_favorite(item_id, add=False)
         elif item_id.startswith("studio-"):
             succeeded = await _toggle_studio_favorite(item_id, add=False)
+        elif item_id.startswith("series-"):
+            succeeded = await _toggle_studio_favorite(
+                "studio-" + item_id.replace("series-", ""), add=False)
+        elif item_id.startswith("tagitem-"):
+            succeeded = await _toggle_tag_favorite(item_id, add=False)
     except Exception as e:
         logger.error(f"Error unfavoriting {item_id}: {e}")
         succeeded = False
