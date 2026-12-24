@@ -1,6 +1,6 @@
 # Stash-Jellyfin Proxy
 
-**Version 7.8.0**
+**Version 7.9.0**
 
 A Python proxy server that lets Jellyfin-compatible media players browse and stream a [Stash](https://stashapp.cc/) library by emulating the Jellyfin HTTP API.
 
@@ -309,6 +309,16 @@ Streaming uses `httpx.AsyncClient.send(stream=True)` + `aiter_bytes()` — byte 
 - **Series CollectionType is per-client**: only Swiftfin gets native `tvshows` navigation. Infuse and SenPlayer fall back to a flat BoxSet because their `tvshows` renderer shows a blank folder.
 
 ## Changelog
+
+### v7.9.0
+
+Series artwork and numbering, plus two Infuse fixes (all contributed by @Tscherno).
+
+- **Episodes with their own picture** ([#37](https://github.com/feldorn/Stash-Jellyfin-Proxy/pull/37)): Infuse showed scenes from Series-tagged studios with the studio's image in Recently Added, tag lists and on the detail screen. They now show their own picture. This is the new player-profile switch `episode_own_artwork`, on by default for Infuse and off for every other player. It is untested with Infuse in Library Mode, which may list each of these episodes as a separate show; turn the switch off there.
+- **Season pictures** ([#38](https://github.com/feldorn/Stash-Jellyfin-Proxy/pull/38)): with the same switch on, each season shows its newest scene instead of the studio's image.
+- **Number episodes by release date** ([#38](https://github.com/feldorn/Stash-Jellyfin-Proxy/pull/38)): new option `SERIES_NUMBER_BY_DATE`, off by default. Series studios where at most half of the titles carry season/episode numbers get one season per release year, with episodes in release order.
+- **Partial dates** ([#39](https://github.com/feldorn/Stash-Jellyfin-Proxy/pull/39)): studios and performers with a date of only a year, or a year and month, now send a valid timestamp. Infuse could not open such a studio at all.
+- **Studio list in Infuse** ([#40](https://github.com/feldorn/Stash-Jellyfin-Proxy/pull/40)): with `folders_as_series` on for the Infuse profile, a studio opened from the studio list shows its year seasons instead of jumping to its first episode.
 
 ### v7.8.0
 
