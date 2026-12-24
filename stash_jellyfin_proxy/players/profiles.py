@@ -39,9 +39,9 @@ class Profile:
     cast_tags: bool = False
     # Infuse draws an Episode with its season's poster and its series'
     # backdrop, i.e. the studio image. With this on, episodes listed outside
-    # their series show their own picture (mapping/episode_art.py). Off by
-    # default: each such episode gets its own series id, which a client that
-    # indexes the library would list as separate shows.
+    # their series show their own picture (mapping/episode_art.py). Default
+    # on for Infuse only: each such episode gets its own series id, which a
+    # client that indexes the library may list as separate shows.
     episode_own_artwork: bool = False
 
 
@@ -65,6 +65,8 @@ _PLAYLISTS_NON_NATIVE_PROFILES = frozenset({"swiftfin", "senplayer"})
 _PLAYLISTS_AS_SERIES_PROFILES = frozenset({"senplayer"})
 # Same reasoning for Studio folders (folders_as_series). Tags stay as-is.
 _FOLDERS_AS_SERIES_PROFILES = frozenset({"senplayer"})
+# Infuse is the client known to draw episodes with the series artwork.
+_EPISODE_OWN_ARTWORK_PROFILES = frozenset({"infuse"})
 
 
 # Fallback if [player.default] is missing from config (migration failure, etc.).
@@ -133,7 +135,9 @@ def load_profiles(sections: Dict[str, Dict[str, str]]) -> List[Profile]:
             ),
             cast_studio=_parse_bool(body.get("cast_studio"), False),
             cast_tags=_parse_bool(body.get("cast_tags"), False),
-            episode_own_artwork=_parse_bool(body.get("episode_own_artwork"), False),
+            episode_own_artwork=_parse_bool(
+                body.get("episode_own_artwork"), name in _EPISODE_OWN_ARTWORK_PROFILES
+            ),
         ))
     profiles.append(default)
     return profiles

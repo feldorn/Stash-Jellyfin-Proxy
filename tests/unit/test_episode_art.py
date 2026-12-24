@@ -33,12 +33,20 @@ def own_art():
     matcher.reset_current_profile(token)
 
 
-def test_switch_defaults_off_and_parses():
+def test_switch_defaults_on_for_infuse_only():
     p = {x.name: x for x in load_profiles({
         "player.infuse": {"user_agent_match": "Infuse"},
+        "player.swiftfin": {"user_agent_match": "Swiftfin"}})}
+    assert p["infuse"].episode_own_artwork is True
+    assert p["swiftfin"].episode_own_artwork is False
+    assert p["default"].episode_own_artwork is False
+
+
+def test_configured_switch_wins_over_default():
+    p = {x.name: x for x in load_profiles({
+        "player.infuse": {"user_agent_match": "Infuse", "episode_own_artwork": "false"},
         "player.x": {"user_agent_match": "X", "episode_own_artwork": "true"}})}
     assert p["infuse"].episode_own_artwork is False
-    assert p["default"].episode_own_artwork is False
     assert p["x"].episode_own_artwork is True
 
 
