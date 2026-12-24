@@ -423,10 +423,10 @@ async def endpoint_image(request):
 
     logger.debug(f"Proxying image for {item_id} from {stash_img_url}")
 
+    # One key per rendering below: fitted to 16:9, made portrait, or untouched.
+    # An untouched Primary must not share a key with the fitted Backdrop.
     if is_landscape_type:
         format_key = "landscape"
-    elif item_id.startswith("scene-"):
-        format_key = "landscape" if not needs_portrait_resize else scene_poster_format(request)
     else:
         format_key = "portrait" if needs_portrait_resize else "original"
     cache_key = (item_id, format_key)
