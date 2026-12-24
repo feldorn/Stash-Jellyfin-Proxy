@@ -17,6 +17,7 @@ from stash_jellyfin_proxy import runtime
 from stash_jellyfin_proxy.mapping.genre import compute_genres
 from stash_jellyfin_proxy.mapping.series_numbering import episode_numbers, season_label
 from stash_jellyfin_proxy.players.matcher import current_profile
+from stash_jellyfin_proxy.util.dates import premiere_timestamp
 from stash_jellyfin_proxy.util.sort import sort_name_for
 
 
@@ -208,12 +209,7 @@ def format_jellyfin_item(
 
     if date:
         item["ProductionYear"] = int(date[:4])
-        if len(date) == 4:
-            item["PremiereDate"] = f"{date}-01-01T00:00:00.0000000Z"
-        elif len(date) == 7:
-            item["PremiereDate"] = f"{date}-01T00:00:00.0000000Z"
-        else:
-            item["PremiereDate"] = f"{date}T00:00:00.0000000Z"
+        item["PremiereDate"] = premiere_timestamp(date)
 
     # Overview is just the Stash `details` text now — the studio is already
     # exposed as a structured field (Studios[] below), appending "Studio: X"
