@@ -167,6 +167,9 @@ favorite_tag_id_cache: Any = None
 # --- Series / player profiles (Phase 2) ---
 SERIES_TAG: str = "Series"
 SERIES_EPISODE_PATTERNS: str = ""
+# Studios without numbered titles: season = release year, episodes in release
+# order (mapping/series_numbering.py).
+SERIES_NUMBER_BY_DATE: bool = False
 PLAYER_PROFILES: List[Any] = []
 
 # --- Playlists (Phase 7 §9.1) ---

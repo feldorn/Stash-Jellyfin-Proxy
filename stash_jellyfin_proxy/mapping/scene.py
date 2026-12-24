@@ -15,8 +15,8 @@ from typing import Any, Dict, Optional
 
 from stash_jellyfin_proxy import runtime
 from stash_jellyfin_proxy.mapping.genre import compute_genres
+from stash_jellyfin_proxy.mapping.series_numbering import episode_numbers, season_label
 from stash_jellyfin_proxy.players.matcher import current_profile
-from stash_jellyfin_proxy.util.series import parse_episode
 from stash_jellyfin_proxy.util.sort import sort_name_for
 
 
@@ -131,8 +131,13 @@ def format_jellyfin_item(
     bind_art = (is_episode and profile.episode_own_artwork
                 and not str(parent_id).startswith(("series-", "season-")))
     art_key = "|ownart" if bind_art else ""
+    season_num, episode_num = episode_numbers({**scene, "title": title}) if is_episode else (0, 0)
+    # Numbers by date shift when an older scene is added, so they are part
+    # of the ETag; keyed only when on so existing ETags stay as they are.
+    number_key = (f"|{season_num}x{episode_num}"
+                  if is_episode and runtime.SERIES_NUMBER_BY_DATE else "")
     etag = hashlib.md5(
-        f"{item_id}|{play_count}|{raw_resume}|{last_played or ''}{cast_key}{art_key}".encode()
+        f"{item_id}|{play_count}|{raw_resume}|{last_played or ''}{cast_key}{art_key}{number_key}".encode()
     ).hexdigest()[:16]
 
     # Infuse ignores PlaybackPositionTicks on cold launch unless UserData
@@ -192,8 +197,6 @@ def format_jellyfin_item(
         studio_obj = scene.get("studio") or {}
         studio_id = studio_obj.get("id")
         studio_name = studio_obj.get("name") or ""
-        parsed = parse_episode(title)
-        season_num, episode_num = parsed if parsed else (0, 0)
         item["ParentIndexNumber"] = season_num
         item["IndexNumber"] = episode_num
         if studio_id:
@@ -201,7 +204,7 @@ def format_jellyfin_item(
             item["SeriesId"] = f"series-{studio_id}{bound}"
             item["SeriesName"] = studio_name
             item["SeasonId"] = f"season-{studio_id}-{season_num}{bound}"
-            item["SeasonName"] = f"Season {season_num}" if season_num else "Specials"
+            item["SeasonName"] = season_label(studio_id, season_num)
 
     if date:
         item["ProductionYear"] = int(date[:4])

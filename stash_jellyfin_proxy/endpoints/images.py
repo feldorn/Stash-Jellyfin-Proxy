@@ -16,6 +16,7 @@ import time
 from starlette.responses import Response
 
 from stash_jellyfin_proxy import runtime
+from stash_jellyfin_proxy.mapping.episode_art import season_image_source
 from stash_jellyfin_proxy.mapping.image_policy import scene_poster_format
 from stash_jellyfin_proxy.mapping.scene import is_series_scene
 from stash_jellyfin_proxy.stash.client import fetch_from_stash, stash_query
@@ -188,7 +189,7 @@ async def endpoint_image(request):
     """Serve images for any proxy item id. Menu/tag/filter ids get
     generated PNG icons; scene/performer/studio/group ids proxy to Stash
     with fallback to a text icon or placeholder on any failure."""
-    item_id = request.path_params.get("item_id")
+    item_id = season_image_source(request.path_params.get("item_id"), request.query_params.get("tag"))
     # Backdrop must always be landscape (design §7.4), regardless of per-client
     # poster_format. Skip portrait cropping for Backdrop and Thumb requests.
     # Also detect when the client is rendering a landscape tile and honour

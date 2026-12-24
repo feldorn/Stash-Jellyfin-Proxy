@@ -309,9 +309,10 @@ async def _warm_genre_snapshot() -> None:
 
 
 # "cast" = the (cast_studio, cast_tags, episode_own_artwork) switches the
-# payload was built with: items carry per-profile people and series ids, so a payload built for one
+# payload was built with, plus SERIES_NUMBER_BY_DATE: items carry
+# per-profile people and series ids and depend on the numbering, so a payload built for one
 # client must not be served to a client with different switches.
-_NEXTUP_CACHE = {"expires": 0.0, "payload": None, "cast": (False, False, False)}
+_NEXTUP_CACHE = {"expires": 0.0, "payload": None, "cast": (False, False, False, False)}
 _NEXTUP_TTL_SECONDS = 60.0
 
 
@@ -344,10 +345,11 @@ async def endpoint_shows_nextup(request):
 
     from stash_jellyfin_proxy.players.matcher import current_profile
     profile = current_profile()
-    cast = (profile.cast_studio, profile.cast_tags, profile.episode_own_artwork)
+    cast = (profile.cast_studio, profile.cast_tags, profile.episode_own_artwork,
+            runtime.SERIES_NUMBER_BY_DATE)
     now = _time.monotonic()
     if (_NEXTUP_CACHE["payload"] is not None and _NEXTUP_CACHE["expires"] > now
-            and _NEXTUP_CACHE.get("cast", (False, False, False)) == cast):
+            and _NEXTUP_CACHE.get("cast", (False, False, False, False)) == cast):
         cached = _NEXTUP_CACHE["payload"]
         return JSONResponse({"Items": cached[:limit], "TotalRecordCount": min(len(cached), limit)})
 
@@ -366,7 +368,7 @@ async def endpoint_shows_nextup(request):
 async def _compute_nextup(limit: int) -> list:
     """Find each SERIES studio's next episode after its last-played scene."""
     from stash_jellyfin_proxy.stash.tags import get_or_create_tag
-    from stash_jellyfin_proxy.util.series import parse_episode
+    from stash_jellyfin_proxy.mapping.series_numbering import episode_numbers
 
     if not runtime.SERIES_TAG:
         return []
@@ -403,8 +405,7 @@ async def _compute_nextup(limit: int) -> list:
         # Sort scenes into (season, episode, created_at) order so we can
         # find the logical successor.
         def _key(s):
-            parsed = parse_episode(s.get("title") or "")
-            se = parsed if parsed else (0, 0)
+            se = episode_numbers(s, studio_id)
             return (se[0], se[1], s.get("created_at") or "", s.get("id"))
 
         scenes_ordered = sorted(scenes, key=_key)
@@ -468,7 +469,7 @@ async def endpoint_shows_seasons(request):
         findScenes(
             scene_filter: {studios: {value: $sid, modifier: INCLUDES}},
             filter: {per_page: -1, sort: "date", direction: ASC}
-        ) { scenes { id title } }
+        ) { scenes { id title date } }
     }"""
     res = await stash_query(q, {"one": studio_id, "sid": [studio_id]})
     studio = res.get("data", {}).get("findStudio") or {}
@@ -476,19 +477,21 @@ async def endpoint_shows_seasons(request):
     series_image = studio.get("image_path")
     scenes = res.get("data", {}).get("findScenes", {}).get("scenes", [])
 
-    from stash_jellyfin_proxy.util.series import parse_episode
+    from stash_jellyfin_proxy.mapping.series_numbering import episode_numbers, season_label
+    from stash_jellyfin_proxy.mapping.episode_art import with_season_art
     seasons_seen: Dict[int, int] = {}
+    newest: Dict[int, str] = {}  # scenes come in date order, last one wins
     for scene in scenes:
-        parsed = parse_episode(scene.get("title") or "")
-        season_num = parsed[0] if parsed else 0
+        season_num = episode_numbers(scene, studio_id)[0]
         seasons_seen[season_num] = seasons_seen.get(season_num, 0) + 1
+        newest[season_num] = scene.get("id")
 
     items = []
     for season_num in sorted(seasons_seen.keys()):
         season_id = f"season-{studio_id}-{season_num}"
-        season_label = f"Season {season_num}" if season_num else "Specials"
-        items.append({
-            "Name": season_label,
+        label = season_label(studio_id, season_num)
+        items.append(with_season_art({
+            "Name": label,
             "SortName": f"{season_num:04d}",
             "Id": season_id,
             "ServerId": runtime.SERVER_ID,
@@ -508,7 +511,7 @@ async def endpoint_shows_seasons(request):
                 "IsFavorite": False, "Played": False,
                 "Key": season_id,
             },
-        })
+        }, newest[season_num]))
     return JSONResponse({"Items": items, "TotalRecordCount": len(items)})
 
 
@@ -591,13 +594,11 @@ async def endpoint_shows_episodes(request):
     res = await stash_query(q, {"sid": [studio_id]})
     scenes = res.get("data", {}).get("findScenes", {}).get("scenes", [])
 
-    from stash_jellyfin_proxy.util.series import parse_episode
+    from stash_jellyfin_proxy.mapping.series_numbering import episode_numbers, in_episode_order
     items = []
-    for scene in scenes:
+    for scene in in_episode_order(scenes, studio_id):
         if want_season is not None:
-            parsed = parse_episode(scene.get("title") or "")
-            s_num = parsed[0] if parsed else 0
-            if s_num != want_season:
+            if episode_numbers(scene, studio_id)[0] != want_season:
                 continue
         parent_id_for_item = season_id if want_season is not None else series_id
         items.append(format_jellyfin_item(scene, parent_id=parent_id_for_item))
