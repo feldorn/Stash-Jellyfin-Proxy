@@ -308,10 +308,10 @@ async def _warm_genre_snapshot() -> None:
     await genre_allowed_names()
 
 
-# "cast" = the (cast_studio, cast_tags) switches the payload was built with:
-# items carry per-profile Cast & Crew entries, so a payload built for one
+# "cast" = the (cast_studio, cast_tags, episode_own_artwork) switches the
+# payload was built with: items carry per-profile people and series ids, so a payload built for one
 # client must not be served to a client with different switches.
-_NEXTUP_CACHE = {"expires": 0.0, "payload": None, "cast": (False, False)}
+_NEXTUP_CACHE = {"expires": 0.0, "payload": None, "cast": (False, False, False)}
 _NEXTUP_TTL_SECONDS = 60.0
 
 
@@ -344,10 +344,10 @@ async def endpoint_shows_nextup(request):
 
     from stash_jellyfin_proxy.players.matcher import current_profile
     profile = current_profile()
-    cast = (profile.cast_studio, profile.cast_tags)
+    cast = (profile.cast_studio, profile.cast_tags, profile.episode_own_artwork)
     now = _time.monotonic()
     if (_NEXTUP_CACHE["payload"] is not None and _NEXTUP_CACHE["expires"] > now
-            and _NEXTUP_CACHE.get("cast", (False, False)) == cast):
+            and _NEXTUP_CACHE.get("cast", (False, False, False)) == cast):
         cached = _NEXTUP_CACHE["payload"]
         return JSONResponse({"Items": cached[:limit], "TotalRecordCount": min(len(cached), limit)})
 

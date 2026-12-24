@@ -22,6 +22,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from stash_jellyfin_proxy import runtime
+from stash_jellyfin_proxy.mapping.episode_art import bind_ids, split_bound_id
 from stash_jellyfin_proxy.mapping.scene import format_jellyfin_item, is_group_favorite
 from stash_jellyfin_proxy.endpoints.favorite_rails import (
     favorite_rail, favorite_rail_kind, series_studio_exclusion,
@@ -787,12 +788,13 @@ async def endpoint_items(request):
                 if scene:
                     items.append(format_jellyfin_item(scene))
             elif iid.startswith(_ITEM_ID_PREFIXES):
-                sub = Request({**request.scope, "path_params": {"item_id": iid}})
+                plain_id, bound_scene = split_bound_id(iid)
+                sub = Request({**request.scope, "path_params": {"item_id": plain_id}})
                 resp = await endpoint_item_details(sub)
                 if resp.status_code == 200:
                     body = _json_loads(resp.body)
                     if isinstance(body, dict) and body.get("Id"):
-                        items.append(body)
+                        items.append(bind_ids(body, bound_scene) if bound_scene else body)
             else:
                 logger.debug(f"Items Ids: skipping unsupported id '{iid}'")
         total_count = len(items)
