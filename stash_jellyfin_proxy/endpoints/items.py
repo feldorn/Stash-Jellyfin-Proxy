@@ -33,6 +33,7 @@ from stash_jellyfin_proxy.stash.query_helpers import (
     scene_filter_clause_for_parent as _scene_filter_clause_for_parent,
 )
 from stash_jellyfin_proxy.endpoints.users import parse_emby_auth_header
+from stash_jellyfin_proxy.util.dates import premiere_timestamp
 from stash_jellyfin_proxy.util.ids import extract_numeric_id, get_numeric_id, make_guid
 from stash_jellyfin_proxy.util.sort import sort_name_for
 
@@ -2480,13 +2481,13 @@ async def _fetch_performer_packet(performer_id: str) -> Optional[Dict[str, Any]]
     # Birthday as PremiereDate / ProductionYear for Swiftfin's "born" field.
     if performer.get("birthdate"):
         try:
-            out["PremiereDate"] = f"{performer['birthdate']}T00:00:00.0000000Z"
+            out["PremiereDate"] = premiere_timestamp(performer["birthdate"])
             out["ProductionYear"] = int(performer["birthdate"][:4])
         except (ValueError, TypeError):
             pass
     if performer.get("death_date"):
         try:
-            out["EndDate"] = f"{performer['death_date']}T00:00:00.0000000Z"
+            out["EndDate"] = premiere_timestamp(performer["death_date"])
         except (ValueError, TypeError):
             pass
 
@@ -2587,13 +2588,13 @@ async def _fetch_studio_packet(studio_id: str) -> Optional[Dict[str, Any]]:
         date_str = earliest_scenes[0]["date"]
         try:
             out["ProductionYear"] = int(date_str[:4])
-            out["PremiereDate"] = f"{date_str}T00:00:00.0000000Z"
+            out["PremiereDate"] = premiere_timestamp(date_str)
         except (ValueError, TypeError):
             pass
     if latest_scenes and latest_scenes[0].get("date"):
         date_str = latest_scenes[0]["date"]
         try:
-            out["EndDate"] = f"{date_str}T00:00:00.0000000Z"
+            out["EndDate"] = premiere_timestamp(date_str)
         except (ValueError, TypeError):
             pass
 
