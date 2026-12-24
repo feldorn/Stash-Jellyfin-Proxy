@@ -1,6 +1,6 @@
 # Stash-Jellyfin Proxy
 
-**Version 7.9.0**
+**Version 7.9.1**
 
 A Python proxy server that lets Jellyfin-compatible media players browse and stream a [Stash](https://stashapp.cc/) library by emulating the Jellyfin HTTP API.
 
@@ -309,6 +309,10 @@ Streaming uses `httpx.AsyncClient.send(stream=True)` + `aiter_bytes()` — byte 
 - **Series CollectionType is per-client**: only Swiftfin gets native `tvshows` navigation. Infuse and SenPlayer fall back to a flat BoxSet because their `tvshows` renderer shows a blank folder.
 
 ## Changelog
+
+### v7.9.1
+
+- **Poster and backdrop mix-up**: when a scene's poster isn't cropped to portrait (episodes, and player profiles with landscape posters), the proxy cached it under the same key as the backdrop. Once the backdrop had loaded, it was served for both. Each now has its own cache entry.
 
 ### v7.9.0
 
