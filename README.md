@@ -1,6 +1,6 @@
 # Stash-Jellyfin Proxy
 
-**Version 7.8.0**
+**Version 7.9.0**
 
 A Python proxy server that lets Jellyfin-compatible media players browse and stream a [Stash](https://stashapp.cc/) library by emulating the Jellyfin HTTP API.
 
@@ -140,6 +140,7 @@ The full list lives in the conf file and the Web UI; the most common keys:
 | `FAVORITE_TAG` | empty | tag used for scene + group favorites (e.g. `Favorite`) |
 | `SERIES_TAG` | `Series` | studios tagged with this become Series libraries |
 | `SERIES_EPISODE_PATTERNS` | empty | newline-separated regex chain for parsing `S##E##` from titles |
+| `SERIES_NUMBER_BY_DATE` | `false` | series studios where at most half of the titles match a pattern get one season per release year, episodes numbered in release order (undated scenes: season "Undated"). Next Up follows the same order. Adding an older scene shifts the numbers after it; watch state is not affected |
 | `PLAYLIST_PARENT_TAG` | `Playlists` | parent tag whose direct children become Jellyfin playlists. Empty disables the feature |
 | `ENABLE_FILTERS` | `true` | show Saved Filters folder |
 | `ENABLE_TAG_FILTERS` | `false` | show Tags root folder |
@@ -225,10 +226,13 @@ Playlist and folder shape can also be set per profile:
 | `folders_as_series` | on for SenPlayer | Each Studio is a Series with one Season per scene year, Episodes in date order |
 | `cast_studio` | off | Adds the scene's studio to Cast & Crew; tapping it lists the studio's scenes |
 | `cast_tags` | off | Adds the scene's genre tags (per `GENRE_MODE`) to Cast & Crew; tapping one lists its scenes |
+| `episode_own_artwork` | on for Infuse | Episodes listed outside their series show their own picture instead of the studio's; seasons show their newest scene |
 
-The Players tab exposes these as **Playlist Display** (native / folder / series), **Show Studio folders as series**, and **Show studio / tags in Cast & Crew**.
+The Players tab exposes these as **Playlist Display** (native / folder / series), **Show Studio folders as series**, **Show studio / tags in Cast & Crew**, and **Show episodes and seasons with their own picture**.
 
 `cast_studio` / `cast_tags` exist for Infuse, which shows a scene's studio and genres only as plain text but follows Cast & Crew entries: the proxy appends them after the performers (Ids `studio-<id>` / `tagitem-<id>`), and `/Items?PersonIds=` resolves those ids to the studio's or tag's scenes. Which tags appear follows the Genre settings, so the list matches the genres Infuse shows under the title. Other clients would list these entries as people, so leave the switches off for them.
+
+`episode_own_artwork` exists for Infuse too: it draws an Episode with its season's poster and its series' backdrop, so scenes of a `SERIES_TAG` studio show the studio image in Recently Added, tag lists and on the detail screen. With the switch on, such an episode carries scene-bound ids (`series-<studio>s<scene>`, `season-<studio>-<n>s<scene>`): their images are the scene's, everything else resolves to the real series. A client that indexes the whole library (Infuse in Library Mode, untested) may list these as separate shows; turn the switch off there.
 
 Unique UAs are logged to `<LOG_DIR>/ua_log.json` and surfaced in the Web UI for one-click profile creation.
 
@@ -305,6 +309,16 @@ Streaming uses `httpx.AsyncClient.send(stream=True)` + `aiter_bytes()` — byte 
 - **Series CollectionType is per-client**: only Swiftfin gets native `tvshows` navigation. Infuse and SenPlayer fall back to a flat BoxSet because their `tvshows` renderer shows a blank folder.
 
 ## Changelog
+
+### v7.9.0
+
+Series artwork and numbering, plus two Infuse fixes (all contributed by @Tscherno).
+
+- **Episodes with their own picture** ([#37](https://github.com/feldorn/Stash-Jellyfin-Proxy/pull/37)): Infuse showed scenes from Series-tagged studios with the studio's image in Recently Added, tag lists and on the detail screen. They now show their own picture. This is the new player-profile switch `episode_own_artwork`, on by default for Infuse and off for every other player. It is untested with Infuse in Library Mode, which may list each of these episodes as a separate show; turn the switch off there.
+- **Season pictures** ([#38](https://github.com/feldorn/Stash-Jellyfin-Proxy/pull/38)): with the same switch on, each season shows its newest scene instead of the studio's image.
+- **Number episodes by release date** ([#38](https://github.com/feldorn/Stash-Jellyfin-Proxy/pull/38)): new option `SERIES_NUMBER_BY_DATE`, off by default. Series studios where at most half of the titles carry season/episode numbers get one season per release year, with episodes in release order.
+- **Partial dates** ([#39](https://github.com/feldorn/Stash-Jellyfin-Proxy/pull/39)): studios and performers with a date of only a year, or a year and month, now send a valid timestamp. Infuse could not open such a studio at all.
+- **Studio list in Infuse** ([#40](https://github.com/feldorn/Stash-Jellyfin-Proxy/pull/40)): with `folders_as_series` on for the Infuse profile, a studio opened from the studio list shows its year seasons instead of jumping to its first episode.
 
 ### v7.8.0
 

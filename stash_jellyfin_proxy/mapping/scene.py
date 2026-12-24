@@ -15,8 +15,9 @@ from typing import Any, Dict, Optional
 
 from stash_jellyfin_proxy import runtime
 from stash_jellyfin_proxy.mapping.genre import compute_genres
+from stash_jellyfin_proxy.mapping.series_numbering import episode_numbers, season_label
 from stash_jellyfin_proxy.players.matcher import current_profile
-from stash_jellyfin_proxy.util.series import parse_episode
+from stash_jellyfin_proxy.util.dates import premiere_timestamp
 from stash_jellyfin_proxy.util.sort import sort_name_for
 
 
@@ -125,8 +126,19 @@ def format_jellyfin_item(
     cast_key = ""
     if profile.cast_studio or profile.cast_tags:
         cast_key = f"|cast:{int(profile.cast_studio)}{int(profile.cast_tags)}"
+    # Outside its own series an episode may carry scene-bound series/season
+    # ids, so clients that draw it with the series artwork show the scene.
+    is_episode = is_series_scene(scene)
+    bind_art = (is_episode and profile.episode_own_artwork
+                and not str(parent_id).startswith(("series-", "season-")))
+    art_key = "|ownart" if bind_art else ""
+    season_num, episode_num = episode_numbers({**scene, "title": title}) if is_episode else (0, 0)
+    # Numbers by date shift when an older scene is added, so they are part
+    # of the ETag; keyed only when on so existing ETags stay as they are.
+    number_key = (f"|{season_num}x{episode_num}"
+                  if is_episode and runtime.SERIES_NUMBER_BY_DATE else "")
     etag = hashlib.md5(
-        f"{item_id}|{play_count}|{raw_resume}|{last_played or ''}{cast_key}".encode()
+        f"{item_id}|{play_count}|{raw_resume}|{last_played or ''}{cast_key}{art_key}{number_key}".encode()
     ).hexdigest()[:16]
 
     # Infuse ignores PlaybackPositionTicks on cold launch unless UserData
@@ -151,7 +163,6 @@ def format_jellyfin_item(
     # Consistency rule applies in browse, search, favorites, history — no
     # exceptions. Season/Episode numbers come from title parsing; unparseable
     # titles fall back to Season 0 so grouping still works.
-    is_episode = is_series_scene(scene)
     item_type = "Episode" if is_episode else "Movie"
 
     item = {
@@ -187,24 +198,18 @@ def format_jellyfin_item(
         studio_obj = scene.get("studio") or {}
         studio_id = studio_obj.get("id")
         studio_name = studio_obj.get("name") or ""
-        parsed = parse_episode(title)
-        season_num, episode_num = parsed if parsed else (0, 0)
         item["ParentIndexNumber"] = season_num
         item["IndexNumber"] = episode_num
         if studio_id:
-            item["SeriesId"] = f"series-{studio_id}"
+            bound = f"s{raw_id}" if bind_art else ""
+            item["SeriesId"] = f"series-{studio_id}{bound}"
             item["SeriesName"] = studio_name
-            item["SeasonId"] = f"season-{studio_id}-{season_num}"
-            item["SeasonName"] = f"Season {season_num}" if season_num else "Specials"
+            item["SeasonId"] = f"season-{studio_id}-{season_num}{bound}"
+            item["SeasonName"] = season_label(studio_id, season_num)
 
     if date:
         item["ProductionYear"] = int(date[:4])
-        if len(date) == 4:
-            item["PremiereDate"] = f"{date}-01-01T00:00:00.0000000Z"
-        elif len(date) == 7:
-            item["PremiereDate"] = f"{date}-01T00:00:00.0000000Z"
-        else:
-            item["PremiereDate"] = f"{date}T00:00:00.0000000Z"
+        item["PremiereDate"] = premiere_timestamp(date)
 
     # Overview is just the Stash `details` text now — the studio is already
     # exposed as a structured field (Studios[] below), appending "Studio: X"

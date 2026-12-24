@@ -22,7 +22,9 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from stash_jellyfin_proxy import runtime
+from stash_jellyfin_proxy.mapping.episode_art import bind_ids, split_bound_id, with_season_art
 from stash_jellyfin_proxy.mapping.scene import format_jellyfin_item, is_group_favorite
+from stash_jellyfin_proxy.mapping.series_numbering import episode_numbers, in_episode_order, season_label
 from stash_jellyfin_proxy.endpoints.favorite_rails import (
     favorite_rail, favorite_rail_kind, series_studio_exclusion,
 )
@@ -33,6 +35,7 @@ from stash_jellyfin_proxy.stash.query_helpers import (
     scene_filter_clause_for_parent as _scene_filter_clause_for_parent,
 )
 from stash_jellyfin_proxy.endpoints.users import parse_emby_auth_header
+from stash_jellyfin_proxy.util.dates import premiere_timestamp
 from stash_jellyfin_proxy.util.ids import extract_numeric_id, get_numeric_id, make_guid
 from stash_jellyfin_proxy.util.sort import sort_name_for
 
@@ -787,12 +790,13 @@ async def endpoint_items(request):
                 if scene:
                     items.append(format_jellyfin_item(scene))
             elif iid.startswith(_ITEM_ID_PREFIXES):
-                sub = Request({**request.scope, "path_params": {"item_id": iid}})
+                plain_id, bound_scene = split_bound_id(iid)
+                sub = Request({**request.scope, "path_params": {"item_id": plain_id}})
                 resp = await endpoint_item_details(sub)
                 if resp.status_code == 200:
                     body = _json_loads(resp.body)
                     if isinstance(body, dict) and body.get("Id"):
-                        items.append(body)
+                        items.append(bind_ids(body, bound_scene) if bound_scene else body)
             else:
                 logger.debug(f"Items Ids: skipping unsupported id '{iid}'")
         total_count = len(items)
@@ -1302,7 +1306,7 @@ async def endpoint_items(request):
                 findScenes(
                     scene_filter: {studios: {value: $sid, modifier: INCLUDES}},
                     filter: {per_page: -1, sort: "date", direction: ASC}
-                ) { scenes { id title } }
+                ) { scenes { id title date } }
             }"""
             res = await stash_query(q, {"sid": [studio_id], "one": studio_id})
             studio = res.get("data", {}).get("findStudio") or {}
@@ -1310,19 +1314,19 @@ async def endpoint_items(request):
             series_image = studio.get("image_path")
             scenes = res.get("data", {}).get("findScenes", {}).get("scenes", [])
 
-            from stash_jellyfin_proxy.util.series import parse_episode
             seasons_seen = {}
+            newest = {}  # scenes come in date order, last one wins
             for scene in scenes:
-                parsed = parse_episode(scene.get("title") or "")
-                season_num = parsed[0] if parsed else 0
+                season_num = episode_numbers(scene, studio_id)[0]
                 seasons_seen.setdefault(season_num, 0)
                 seasons_seen[season_num] += 1
+                newest[season_num] = scene.get("id")
 
             for season_num in sorted(seasons_seen.keys()):
                 season_id = f"season-{studio_id}-{season_num}"
-                season_label = f"Season {season_num}" if season_num else "Specials"
-                items.append({
-                    "Name": season_label,
+                label = season_label(studio_id, season_num)
+                items.append(with_season_art({
+                    "Name": label,
                     "SortName": f"{season_num:04d}",
                     "Id": season_id,
                     "ServerId": runtime.SERVER_ID,
@@ -1342,7 +1346,7 @@ async def endpoint_items(request):
                         "IsFavorite": False, "Played": False,
                         "Key": season_id,
                     },
-                })
+                }, newest[season_num]))
             total_count = len(items)
 
     elif parent_id and parent_id.startswith("season-"):
@@ -1369,12 +1373,9 @@ async def endpoint_items(request):
             res = await stash_query(q, {"sid": [studio_id]})
             all_scenes = res.get("data", {}).get("findScenes", {}).get("scenes", [])
 
-            from stash_jellyfin_proxy.util.series import parse_episode
             matched = []
-            for scene in all_scenes:
-                parsed = parse_episode(scene.get("title") or "")
-                s_num = parsed[0] if parsed else 0
-                if s_num == want_season:
+            for scene in in_episode_order(all_scenes, studio_id):
+                if episode_numbers(scene, studio_id)[0] == want_season:
                     matched.append(scene)
 
             total_count = len(matched)
@@ -2354,8 +2355,8 @@ async def endpoint_items(request):
     if len(items) > 0 and total_count > start_index + len(items):
         logger.debug(f"More items available: next page would start at {start_index + len(items)}")
 
-    from stash_jellyfin_proxy.mapping.image_policy import folders_as_series
-    if folders_as_series(request):
+    from stash_jellyfin_proxy.mapping.image_policy import list_folders_as_series
+    if list_folders_as_series(request):
         from stash_jellyfin_proxy.endpoints.folder_series import as_series_shape
         items = [as_series_shape(it) for it in items]
 
@@ -2480,13 +2481,13 @@ async def _fetch_performer_packet(performer_id: str) -> Optional[Dict[str, Any]]
     # Birthday as PremiereDate / ProductionYear for Swiftfin's "born" field.
     if performer.get("birthdate"):
         try:
-            out["PremiereDate"] = f"{performer['birthdate']}T00:00:00.0000000Z"
+            out["PremiereDate"] = premiere_timestamp(performer["birthdate"])
             out["ProductionYear"] = int(performer["birthdate"][:4])
         except (ValueError, TypeError):
             pass
     if performer.get("death_date"):
         try:
-            out["EndDate"] = f"{performer['death_date']}T00:00:00.0000000Z"
+            out["EndDate"] = premiere_timestamp(performer["death_date"])
         except (ValueError, TypeError):
             pass
 
@@ -2587,13 +2588,13 @@ async def _fetch_studio_packet(studio_id: str) -> Optional[Dict[str, Any]]:
         date_str = earliest_scenes[0]["date"]
         try:
             out["ProductionYear"] = int(date_str[:4])
-            out["PremiereDate"] = f"{date_str}T00:00:00.0000000Z"
+            out["PremiereDate"] = premiere_timestamp(date_str)
         except (ValueError, TypeError):
             pass
     if latest_scenes and latest_scenes[0].get("date"):
         date_str = latest_scenes[0]["date"]
         try:
-            out["EndDate"] = f"{date_str}T00:00:00.0000000Z"
+            out["EndDate"] = premiere_timestamp(date_str)
         except (ValueError, TypeError):
             pass
 
@@ -2797,13 +2798,21 @@ async def endpoint_item_details(request):
             season_num = int(season_str)
         except (ValueError, IndexError):
             return JSONResponse({"error": "Bad season id"}, status_code=404)
-        q = """query FindStudio($id: ID!) { findStudio(id: $id) { id name image_path } }"""
-        res = await stash_query(q, {"id": studio_id})
+        q = """query FindSeason($id: ID!, $sid: [ID!]) {
+            findStudio(id: $id) { id name image_path }
+            findScenes(
+                scene_filter: {studios: {value: $sid, modifier: INCLUDES}},
+                filter: {per_page: -1, sort: "date", direction: ASC}
+            ) { scenes { id title date } }
+        }"""
+        res = await stash_query(q, {"id": studio_id, "sid": [studio_id]})
         studio = res.get("data", {}).get("findStudio")
         if not studio:
             return JSONResponse({"error": "Season not found"}, status_code=404)
-        label = f"Season {season_num}" if season_num else "Specials"
-        return JSONResponse({
+        scenes = (res["data"].get("findScenes") or {}).get("scenes") or []
+        newest = [s["id"] for s in scenes if episode_numbers(s, studio_id)[0] == season_num]
+        label = season_label(studio_id, season_num)
+        return JSONResponse(with_season_art({
             "Name": label,
             "SortName": f"{season_num:04d}",
             "Id": item_id,
@@ -2818,7 +2827,7 @@ async def endpoint_item_details(request):
             "ImageBlurHashes": {"Primary": {"img": "000000"}, "Backdrop": {"img": "000000"}},
             "BackdropImageTags": ["img"],
             "UserData": {"PlaybackPositionTicks": 0, "PlayCount": 0, "IsFavorite": False, "Played": False, "Key": item_id},
-        })
+        }, newest[-1] if newest else None))
 
     if item_id == "root-playlists":
         from stash_jellyfin_proxy.endpoints.views import _playlist_count
