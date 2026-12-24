@@ -245,3 +245,30 @@ def test_season_detail_matches_its_list_entry(stash, own_art):
 def test_season_image_tag_names_the_scene(item, tag, want):
     from stash_jellyfin_proxy.mapping.episode_art import season_image_source
     assert season_image_source(item, tag) == want
+
+
+def _etags(monkeypatch):
+    return [[s["Etag"] for s in seasons] for seasons in _all_season_lists(monkeypatch)]
+
+
+def test_season_etag_follows_its_picture(stash, monkeypatch, own_art):
+    """A new newest scene changes that season's Etag and no other."""
+    before = _etags(monkeypatch)
+    assert all(len(set(tags)) == 3 for tags in before)
+    assert _etags(monkeypatch) == before
+    monkeypatch.setattr("%s.SCENES" % __name__, SCENES + [_scene("60", "1", "New", "2024-06-01")])
+    after = _etags(monkeypatch)
+    assert [(a[:2] == b[:2], a[2] == b[2]) for a, b in zip(after, before)] == [(True, False)] * 3
+
+
+def test_season_etag_changes_with_switch(stash, monkeypatch):
+    from stash_jellyfin_proxy.mapping.episode_art import with_season_art
+    off = with_season_art({"Id": "season-1-2024", "Name": "2024", "ImageTags": {"Primary": "img"}}, "12")
+    assert off["Etag"] and off["ImageTags"] == {"Primary": "img"}
+
+
+def test_season_detail_has_the_etag_of_its_list_entry(stash, own_art):
+    listed = _get(views.endpoint_shows_seasons, series_id="series-1")[-1]
+    req = Request({"type": "http", "method": "GET", "path": "/", "headers": [],
+                   "query_string": b"", "path_params": {"item_id": listed["Id"]}})
+    assert json.loads(asyncio.run(items_mod.endpoint_item_details(req)).body)["Etag"] == listed["Etag"]
