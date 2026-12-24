@@ -24,6 +24,7 @@ from starlette.responses import JSONResponse
 from stash_jellyfin_proxy import runtime
 from stash_jellyfin_proxy.mapping.episode_art import bind_ids, split_bound_id
 from stash_jellyfin_proxy.mapping.scene import format_jellyfin_item, is_group_favorite
+from stash_jellyfin_proxy.mapping.series_numbering import episode_numbers, in_episode_order, season_label
 from stash_jellyfin_proxy.endpoints.favorite_rails import (
     favorite_rail, favorite_rail_kind, series_studio_exclusion,
 )
@@ -1304,7 +1305,7 @@ async def endpoint_items(request):
                 findScenes(
                     scene_filter: {studios: {value: $sid, modifier: INCLUDES}},
                     filter: {per_page: -1, sort: "date", direction: ASC}
-                ) { scenes { id title } }
+                ) { scenes { id title date } }
             }"""
             res = await stash_query(q, {"sid": [studio_id], "one": studio_id})
             studio = res.get("data", {}).get("findStudio") or {}
@@ -1312,19 +1313,17 @@ async def endpoint_items(request):
             series_image = studio.get("image_path")
             scenes = res.get("data", {}).get("findScenes", {}).get("scenes", [])
 
-            from stash_jellyfin_proxy.util.series import parse_episode
             seasons_seen = {}
             for scene in scenes:
-                parsed = parse_episode(scene.get("title") or "")
-                season_num = parsed[0] if parsed else 0
+                season_num = episode_numbers(scene, studio_id)[0]
                 seasons_seen.setdefault(season_num, 0)
                 seasons_seen[season_num] += 1
 
             for season_num in sorted(seasons_seen.keys()):
                 season_id = f"season-{studio_id}-{season_num}"
-                season_label = f"Season {season_num}" if season_num else "Specials"
+                label = season_label(studio_id, season_num)
                 items.append({
-                    "Name": season_label,
+                    "Name": label,
                     "SortName": f"{season_num:04d}",
                     "Id": season_id,
                     "ServerId": runtime.SERVER_ID,
@@ -1371,12 +1370,9 @@ async def endpoint_items(request):
             res = await stash_query(q, {"sid": [studio_id]})
             all_scenes = res.get("data", {}).get("findScenes", {}).get("scenes", [])
 
-            from stash_jellyfin_proxy.util.series import parse_episode
             matched = []
-            for scene in all_scenes:
-                parsed = parse_episode(scene.get("title") or "")
-                s_num = parsed[0] if parsed else 0
-                if s_num == want_season:
+            for scene in in_episode_order(all_scenes, studio_id):
+                if episode_numbers(scene, studio_id)[0] == want_season:
                     matched.append(scene)
 
             total_count = len(matched)
@@ -2804,7 +2800,7 @@ async def endpoint_item_details(request):
         studio = res.get("data", {}).get("findStudio")
         if not studio:
             return JSONResponse({"error": "Season not found"}, status_code=404)
-        label = f"Season {season_num}" if season_num else "Specials"
+        label = season_label(studio_id, season_num)
         return JSONResponse({
             "Name": label,
             "SortName": f"{season_num:04d}",

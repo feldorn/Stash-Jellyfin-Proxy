@@ -416,6 +416,13 @@
               <textarea data-key="SERIES_EPISODE_PATTERNS" data-lines rows="5" style="font-family: monospace; font-size: 13px;"></textarea>
               <div class="field-help">One regex per line. Each must capture two groups: (season, episode). First match wins. No match → Season 0, auto-numbered.</div>
             </div>
+            <div class="toggle-row">
+              <div class="info">
+                <div class="tl">Number episodes by release date</div>
+                <div class="th">Studios where at most half of the titles match a pattern get one season per release year, with episodes in release order. Titles stay as they are.</div>
+              </div>
+              <div class="toggle" data-key="SERIES_NUMBER_BY_DATE"></div>
+            </div>
             <div class="field">
               <div class="field-label">Test a Scene Title</div>
               <div style="display: flex; gap: 8px;">
@@ -426,7 +433,7 @@
             </div>
           </div>
           <div class="card-footer">
-            <span class="save-badge mixed" title="Episode patterns apply immediately on save. The Series Tag change requires a restart (studio classification is cached at startup).">
+            <span class="save-badge mixed" title="Episode patterns and numbering apply immediately on save. The Series Tag change requires a restart (studio classification is cached at startup).">
               <span class="sb-dot"></span>Mixed
             </span>
             <button class="btn primary" data-save="series">Save</button>

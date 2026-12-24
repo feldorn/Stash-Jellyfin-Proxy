@@ -59,6 +59,11 @@ def _load_watch_state(cfg: dict) -> dict:
     }
 
 
+def _load_series_number_by_date(cfg: dict) -> bool:
+    """SERIES_NUMBER_BY_DATE as the web UI writes it (uppercase, quoted)."""
+    return parse_bool(str(cfg.get("SERIES_NUMBER_BY_DATE", "false")).strip().strip('"\''), False)
+
+
 def run_bootstrap(config_file: str, local_config_file: str) -> None:
     """Load config, apply overrides, publish to stash_jellyfin_proxy.runtime.
 
@@ -571,4 +576,5 @@ def run_bootstrap(config_file: str, local_config_file: str) -> None:
         SEARCH_INCLUDE_STUDIOS=SEARCH_INCLUDE_STUDIOS,
         SEARCH_INCLUDE_GROUPS=SEARCH_INCLUDE_GROUPS,
         **_load_watch_state(cfg),
+        SERIES_NUMBER_BY_DATE=_load_series_number_by_date(cfg),
     )

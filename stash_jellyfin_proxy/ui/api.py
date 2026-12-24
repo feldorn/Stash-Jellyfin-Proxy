@@ -189,6 +189,12 @@ async def ui_api_clear_cache(request):
     except Exception:
         pass
     try:
+        from stash_jellyfin_proxy.mapping.series_numbering import invalidate
+        invalidate()
+        cleared.append("series_numbering")
+    except Exception:
+        pass
+    try:
         runtime.SERIES_SCENE_CACHE.clear()
         cleared.append("series_scene_cache")
     except Exception:
@@ -566,6 +572,7 @@ _P5B_KEYS = [
     ("GENRE_TOP_N",           "GENRE_TOP_N",           "int",  25,           False),
     ("SERIES_TAG",            "SERIES_TAG",            "str",  "Series",     False),
     ("SERIES_EPISODE_PATTERNS","SERIES_EPISODE_PATTERNS","str", "",           True),
+    ("SERIES_NUMBER_BY_DATE", "SERIES_NUMBER_BY_DATE", "bool", False,        True),
     ("PLAYLIST_PARENT_TAG",   "PLAYLIST_PARENT_TAG",   "str",  "Playlists",  True),
     # --- Playback (pass 5) ---
     ("POSTER_CROP_ANCHOR",    "POSTER_CROP_ANCHOR",    "str",  "center",     False),

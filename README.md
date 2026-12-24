@@ -140,6 +140,7 @@ The full list lives in the conf file and the Web UI; the most common keys:
 | `FAVORITE_TAG` | empty | tag used for scene + group favorites (e.g. `Favorite`) |
 | `SERIES_TAG` | `Series` | studios tagged with this become Series libraries |
 | `SERIES_EPISODE_PATTERNS` | empty | newline-separated regex chain for parsing `S##E##` from titles |
+| `SERIES_NUMBER_BY_DATE` | `false` | series studios where at most half of the titles match a pattern get one season per release year, episodes numbered in release order (undated scenes: season "Undated"). Next Up follows the same order. Adding an older scene shifts the numbers after it; watch state is not affected |
 | `PLAYLIST_PARENT_TAG` | `Playlists` | parent tag whose direct children become Jellyfin playlists. Empty disables the feature |
 | `ENABLE_FILTERS` | `true` | show Saved Filters folder |
 | `ENABLE_TAG_FILTERS` | `false` | show Tags root folder |
