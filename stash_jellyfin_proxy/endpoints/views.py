@@ -478,16 +478,19 @@ async def endpoint_shows_seasons(request):
     scenes = res.get("data", {}).get("findScenes", {}).get("scenes", [])
 
     from stash_jellyfin_proxy.mapping.series_numbering import episode_numbers, season_label
+    from stash_jellyfin_proxy.mapping.episode_art import with_season_art
     seasons_seen: Dict[int, int] = {}
+    newest: Dict[int, str] = {}  # scenes come in date order, last one wins
     for scene in scenes:
         season_num = episode_numbers(scene, studio_id)[0]
         seasons_seen[season_num] = seasons_seen.get(season_num, 0) + 1
+        newest[season_num] = scene.get("id")
 
     items = []
     for season_num in sorted(seasons_seen.keys()):
         season_id = f"season-{studio_id}-{season_num}"
         label = season_label(studio_id, season_num)
-        items.append({
+        items.append(with_season_art({
             "Name": label,
             "SortName": f"{season_num:04d}",
             "Id": season_id,
@@ -508,7 +511,7 @@ async def endpoint_shows_seasons(request):
                 "IsFavorite": False, "Played": False,
                 "Key": season_id,
             },
-        })
+        }, newest[season_num]))
     return JSONResponse({"Items": items, "TotalRecordCount": len(items)})
 
 

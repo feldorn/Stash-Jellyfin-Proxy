@@ -30,3 +30,22 @@ def bind_ids(data: Any, scene_id: str) -> Any:
     if isinstance(data, str) and _PLAIN_RE.fullmatch(data):
         return f"{data}s{scene_id}"
     return data
+
+
+def with_season_art(season: dict, newest_scene_id: Any) -> dict:
+    """Give a Season tile the picture of its newest scene (in place), so the
+    seasons of a studio don't all look alike. The scene is named in the image
+    tag, which clients send back with the image request."""
+    from stash_jellyfin_proxy.players.matcher import current_profile
+    if newest_scene_id and current_profile().episode_own_artwork:
+        primary, backdrop = f"p{newest_scene_id}", f"b{newest_scene_id}"
+        season["ImageTags"] = {"Primary": primary}
+        season["BackdropImageTags"] = [backdrop]
+        season["ImageBlurHashes"] = {"Primary": {primary: "000000"}, "Backdrop": {backdrop: "000000"}}
+    return season
+
+
+def season_image_source(item_id: str, tag: Optional[str]) -> str:
+    """Item whose image to serve: the scene a season's image tag names."""
+    m = re.fullmatch(r"[pb](\d+)", tag or "")
+    return f"scene-{m.group(1)}" if m and item_id.startswith(("season-", "fseason-")) else item_id

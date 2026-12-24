@@ -44,6 +44,7 @@ def stash(monkeypatch):
             return {"data": {"findStudio": {"id": "1", "name": "S1"}}}
         sids = (variables or {}).get("sid") or ["1", "2", "3"]
         found = [s for s in SCENES if s["studio"]["id"] in sids]
+        found.sort(key=lambda s: (s["date"] or "", int(s["id"])))  # date ASC, as asked for
         return {"data": {"findStudio": {"id": "1", "name": "S1"},
                          "findScenes": {"count": len(found), "scenes": found}}}
 
@@ -188,3 +189,59 @@ def test_number_in_file_name_still_counts_for_untitled_scene(stash, monkeypatch)
     monkeypatch.setattr(runtime, "SERIES_NUMBER_BY_DATE", False)
     item = format_jellyfin_item(_scene("50", "2", "", "2022-01-01", files=[{"path": "/x/Show S2E7.mp4", "duration": 1}]))
     assert (item["ParentIndexNumber"], item["IndexNumber"]) == (2, 7)
+
+
+@pytest.fixture
+def own_art():
+    from stash_jellyfin_proxy.players import matcher
+    from stash_jellyfin_proxy.players.profiles import Profile
+    token = matcher.set_current_profile(Profile(
+        name="infuse", user_agent_match="Infuse", performer_type="BoxSet",
+        poster_format="landscape", episode_own_artwork=True))
+    yield
+    matcher.reset_current_profile(token)
+
+
+def _tags(items):
+    return [(i["ImageTags"]["Primary"], i["BackdropImageTags"]) for i in items]
+
+
+def _all_season_lists(monkeypatch):
+    from stash_jellyfin_proxy.endpoints import folder_series as fs
+    from stash_jellyfin_proxy.stash import client
+    monkeypatch.setattr(fs, "stash_query", client.stash_query)
+    ordered = sorted((s for s in SCENES if s["studio"]["id"] == "1"), key=lambda s: (s["date"] or "", int(s["id"])))
+
+    async def folder_scenes(*_):
+        return ordered
+    monkeypatch.setattr(fs, "_folder_scenes", folder_scenes)
+    return (_get(views.endpoint_shows_seasons, series_id="series-1"),
+            _get(items_mod.endpoint_items, b"ParentId=series-1"),
+            _get(views.endpoint_shows_seasons, series_id="studio-1"))
+
+
+def test_seasons_show_their_newest_scene(stash, monkeypatch, own_art):
+    want = [("p5", ["b5"]), ("p30", ["b30"]), ("p12", ["b12"])]
+    for seasons in _all_season_lists(monkeypatch):
+        assert _tags(seasons) == want
+
+
+def test_seasons_keep_studio_image_without_switch(stash, monkeypatch):
+    for seasons in _all_season_lists(monkeypatch):
+        assert _tags(seasons) == [("img", ["img"])] * 3
+
+
+def test_season_detail_matches_its_list_entry(stash, own_art):
+    asyncio.run(sn.ensure_index())
+    req = Request({"type": "http", "method": "GET", "path": "/", "headers": [],
+                   "query_string": b"", "path_params": {"item_id": "season-1-2024"}})
+    assert _tags([json.loads(asyncio.run(items_mod.endpoint_item_details(req)).body)]) == [("p12", ["b12"])]
+
+
+@pytest.mark.parametrize("item,tag,want", [
+    ("season-1-2024", "p12", "scene-12"), ("fseason-studio-1-2024", "b12", "scene-12"),
+    ("season-1-2024", "img", "season-1-2024"), ("performer-3", "p12", "performer-3"),
+    ("season-1-2024", None, "season-1-2024")])
+def test_season_image_tag_names_the_scene(item, tag, want):
+    from stash_jellyfin_proxy.mapping.episode_art import season_image_source
+    assert season_image_source(item, tag) == want

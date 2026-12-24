@@ -19,6 +19,7 @@ import logging
 from typing import Dict, Optional, Tuple
 
 from stash_jellyfin_proxy import runtime
+from stash_jellyfin_proxy.mapping.episode_art import with_season_art
 from stash_jellyfin_proxy.mapping.scene import format_jellyfin_item
 from stash_jellyfin_proxy.stash.client import stash_query
 
@@ -108,9 +109,9 @@ def _season_label(year: int) -> str:
     return str(year) if year else "Undated"
 
 
-def _season_dto(folder_id: str, name: str, year: int, count: int) -> dict:
+def _season_dto(folder_id: str, name: str, year: int, count: int, newest_scene_id) -> dict:
     sid = season_id(folder_id, year)
-    return {
+    return with_season_art({
         "Name": _season_label(year),
         "SortName": f"{year:04d}",
         "Id": sid,
@@ -130,7 +131,7 @@ def _season_dto(folder_id: str, name: str, year: int, count: int) -> dict:
             "PlaybackPositionTicks": 0, "PlayCount": 0,
             "IsFavorite": False, "Played": False, "Key": sid,
         },
-    }
+    }, newest_scene_id)
 
 
 async def folder_series_seasons(folder_id: str) -> dict:
@@ -139,10 +140,12 @@ async def folder_series_seasons(folder_id: str) -> dict:
         return {"Items": [], "TotalRecordCount": 0}
     name = await _folder_name(folder_id)
     counts: Dict[int, int] = {}
+    newest: Dict[int, str] = {}  # scenes come in date order, last one wins
     for s in await _folder_scenes(folder_id, "id date"):
         y = _year(s)
         counts[y] = counts.get(y, 0) + 1
-    items = [_season_dto(folder_id, name, y, counts[y]) for y in sorted(counts)]
+        newest[y] = s.get("id")
+    items = [_season_dto(folder_id, name, y, counts[y], newest[y]) for y in sorted(counts)]
     return {"Items": items, "TotalRecordCount": len(items)}
 
 
@@ -152,10 +155,10 @@ async def folder_season_item(raw_season_id: str) -> dict:
     if not parsed:
         return {}
     folder_id, year = parsed
-    count = sum(1 for s in await _folder_scenes(folder_id, "id date") if _year(s) == year)
-    if not count:
+    ids = [s["id"] for s in await _folder_scenes(folder_id, "id date") if _year(s) == year]
+    if not ids:
         return {}
-    return _season_dto(folder_id, await _folder_name(folder_id), year, count)
+    return _season_dto(folder_id, await _folder_name(folder_id), year, len(ids), ids[-1])
 
 
 async def folder_series_episodes(folder_id: str, want_season: Optional[str] = None) -> dict:

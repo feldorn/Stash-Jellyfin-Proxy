@@ -226,9 +226,9 @@ Playlist and folder shape can also be set per profile:
 | `folders_as_series` | on for SenPlayer | Each Studio is a Series with one Season per scene year, Episodes in date order |
 | `cast_studio` | off | Adds the scene's studio to Cast & Crew; tapping it lists the studio's scenes |
 | `cast_tags` | off | Adds the scene's genre tags (per `GENRE_MODE`) to Cast & Crew; tapping one lists its scenes |
-| `episode_own_artwork` | on for Infuse | Episodes listed outside their series show their own picture instead of the studio's |
+| `episode_own_artwork` | on for Infuse | Episodes listed outside their series show their own picture instead of the studio's; seasons show their newest scene |
 
-The Players tab exposes these as **Playlist Display** (native / folder / series), **Show Studio folders as series**, **Show studio / tags in Cast & Crew**, and **Show episodes with their own picture**.
+The Players tab exposes these as **Playlist Display** (native / folder / series), **Show Studio folders as series**, **Show studio / tags in Cast & Crew**, and **Show episodes and seasons with their own picture**.
 
 `cast_studio` / `cast_tags` exist for Infuse, which shows a scene's studio and genres only as plain text but follows Cast & Crew entries: the proxy appends them after the performers (Ids `studio-<id>` / `tagitem-<id>`), and `/Items?PersonIds=` resolves those ids to the studio's or tag's scenes. Which tags appear follows the Genre settings, so the list matches the genres Infuse shows under the title. Other clients would list these entries as people, so leave the switches off for them.
 
