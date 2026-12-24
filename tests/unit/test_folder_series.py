@@ -162,3 +162,30 @@ def test_shows_seasons_and_nextup_route_folder_ids(fake_stash):
     assert len(json.loads(r.body)["Items"]) == 3
     r = _run(views.endpoint_shows_nextup(_Req(query_params={"SeriesId": "studio-5"})))
     assert json.loads(r.body)["Items"] == []
+
+
+@needs_starlette
+@pytest.mark.parametrize("ua,listed", [("SenPlayer/5", "Series"), ("Infuse-Direct/8.5", "BoxSet"), ("Other/1", "BoxSet")])
+def test_studio_list_type_per_client(monkeypatch, ua, listed):
+    """Infuse opens a listed Series on its first episode instead of the year
+    seasons, so its studio list keeps the folder type Latest rows have."""
+    from starlette.requests import Request
+    from stash_jellyfin_proxy import runtime
+    from stash_jellyfin_proxy.endpoints import items as items_mod
+    from stash_jellyfin_proxy.players import matcher
+
+    async def query(q, variables=None, retries=None):
+        return {"data": {"findStudios": {"count": 1, "studios": [
+            {"id": "5", "name": "S", "image_path": "x", "scene_count": 3}]}}}
+
+    monkeypatch.setattr(items_mod, "stash_query", query)
+    profiles = load_profiles({
+        "player.senplayer": {"user_agent_match": "SenPlayer", "folders_as_series": "true"},
+        "player.infuse": {"user_agent_match": "Infuse", "folders_as_series": "true"},
+        "player.default": {}})
+    monkeypatch.setattr(runtime, "PLAYER_PROFILES", profiles)
+    monkeypatch.setattr(matcher, "_save_log", lambda: None)
+    req = Request({"type": "http", "method": "GET", "path": "/Items", "query_string": b"ParentId=root-studios",
+                   "headers": [(b"user-agent", ua.encode())], "path_params": {}})
+    items = json.loads(_run(items_mod.endpoint_items(req)).body)["Items"]
+    assert [(i["Id"], i["Type"]) for i in items] == [("studio-5", listed)]

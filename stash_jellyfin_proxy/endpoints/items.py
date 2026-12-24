@@ -2354,8 +2354,8 @@ async def endpoint_items(request):
     if len(items) > 0 and total_count > start_index + len(items):
         logger.debug(f"More items available: next page would start at {start_index + len(items)}")
 
-    from stash_jellyfin_proxy.mapping.image_policy import folders_as_series
-    if folders_as_series(request):
+    from stash_jellyfin_proxy.mapping.image_policy import list_folders_as_series
+    if list_folders_as_series(request):
         from stash_jellyfin_proxy.endpoints.folder_series import as_series_shape
         items = [as_series_shape(it) for it in items]
 
