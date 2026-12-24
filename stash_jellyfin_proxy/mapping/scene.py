@@ -125,8 +125,14 @@ def format_jellyfin_item(
     cast_key = ""
     if profile.cast_studio or profile.cast_tags:
         cast_key = f"|cast:{int(profile.cast_studio)}{int(profile.cast_tags)}"
+    # Outside its own series an episode may carry scene-bound series/season
+    # ids, so clients that draw it with the series artwork show the scene.
+    is_episode = is_series_scene(scene)
+    bind_art = (is_episode and profile.episode_own_artwork
+                and not str(parent_id).startswith(("series-", "season-")))
+    art_key = "|ownart" if bind_art else ""
     etag = hashlib.md5(
-        f"{item_id}|{play_count}|{raw_resume}|{last_played or ''}{cast_key}".encode()
+        f"{item_id}|{play_count}|{raw_resume}|{last_played or ''}{cast_key}{art_key}".encode()
     ).hexdigest()[:16]
 
     # Infuse ignores PlaybackPositionTicks on cold launch unless UserData
@@ -151,7 +157,6 @@ def format_jellyfin_item(
     # Consistency rule applies in browse, search, favorites, history — no
     # exceptions. Season/Episode numbers come from title parsing; unparseable
     # titles fall back to Season 0 so grouping still works.
-    is_episode = is_series_scene(scene)
     item_type = "Episode" if is_episode else "Movie"
 
     item = {
@@ -192,9 +197,10 @@ def format_jellyfin_item(
         item["ParentIndexNumber"] = season_num
         item["IndexNumber"] = episode_num
         if studio_id:
-            item["SeriesId"] = f"series-{studio_id}"
+            bound = f"s{raw_id}" if bind_art else ""
+            item["SeriesId"] = f"series-{studio_id}{bound}"
             item["SeriesName"] = studio_name
-            item["SeasonId"] = f"season-{studio_id}-{season_num}"
+            item["SeasonId"] = f"season-{studio_id}-{season_num}{bound}"
             item["SeasonName"] = f"Season {season_num}" if season_num else "Specials"
 
     if date:

@@ -20,6 +20,7 @@ from starlette.websockets import WebSocket  # noqa: F401 (kept for type hints)
 
 from stash_jellyfin_proxy.errors import ERROR_CONTRACT_HANDLERS
 from stash_jellyfin_proxy.middleware.auth import AuthenticationMiddleware
+from stash_jellyfin_proxy.middleware.episode_art import EpisodeArtMiddleware
 from stash_jellyfin_proxy.middleware.logging import RequestLoggingMiddleware
 from stash_jellyfin_proxy.middleware.paths import CaseInsensitivePathMiddleware
 from stash_jellyfin_proxy.middleware.profile import PlayerProfileMiddleware
@@ -282,6 +283,7 @@ middleware = [
     Middleware(CaseInsensitivePathMiddleware),
     Middleware(AuthenticationMiddleware),
     Middleware(PlayerProfileMiddleware),
+    Middleware(EpisodeArtMiddleware),
 ]
 
 # debug=False so Starlette's HTML debug page never leaks tracebacks.

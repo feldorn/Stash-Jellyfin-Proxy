@@ -776,6 +776,7 @@ function openProfileEditor(name) {
   qs("#profile-editor-folders-series").checked = !!(existing && existing.foldersAsSeries);
   qs("#profile-editor-cast-studio").checked = !!(existing && existing.castStudio);
   qs("#profile-editor-cast-tags").checked = !!(existing && existing.castTags);
+  qs("#profile-editor-episode-art").checked = !!(existing && existing.episodeOwnArtwork);
 
   modal.classList.add("open");
 }
@@ -805,6 +806,7 @@ async function saveProfileEditor() {
       foldersAsSeries: qs("#profile-editor-folders-series").checked,
       castStudio: qs("#profile-editor-cast-studio").checked,
       castTags: qs("#profile-editor-cast-tags").checked,
+      episodeOwnArtwork: qs("#profile-editor-episode-art").checked,
     });
     toast(`Profile ${name} saved.`, "success");
     closeProfileEditor();

@@ -225,10 +225,13 @@ Playlist and folder shape can also be set per profile:
 | `folders_as_series` | on for SenPlayer | Each Studio is a Series with one Season per scene year, Episodes in date order |
 | `cast_studio` | off | Adds the scene's studio to Cast & Crew; tapping it lists the studio's scenes |
 | `cast_tags` | off | Adds the scene's genre tags (per `GENRE_MODE`) to Cast & Crew; tapping one lists its scenes |
+| `episode_own_artwork` | off | Episodes listed outside their series show their own picture instead of the studio's |
 
-The Players tab exposes these as **Playlist Display** (native / folder / series), **Show Studio folders as series**, and **Show studio / tags in Cast & Crew**.
+The Players tab exposes these as **Playlist Display** (native / folder / series), **Show Studio folders as series**, **Show studio / tags in Cast & Crew**, and **Show episodes with their own picture**.
 
 `cast_studio` / `cast_tags` exist for Infuse, which shows a scene's studio and genres only as plain text but follows Cast & Crew entries: the proxy appends them after the performers (Ids `studio-<id>` / `tagitem-<id>`), and `/Items?PersonIds=` resolves those ids to the studio's or tag's scenes. Which tags appear follows the Genre settings, so the list matches the genres Infuse shows under the title. Other clients would list these entries as people, so leave the switches off for them.
+
+`episode_own_artwork` exists for Infuse too: it draws an Episode with its season's poster and its series' backdrop, so scenes of a `SERIES_TAG` studio show the studio image in Recently Added, tag lists and on the detail screen. With the switch on, such an episode carries scene-bound ids (`series-<studio>s<scene>`, `season-<studio>-<n>s<scene>`): their images are the scene's, everything else resolves to the real series. A client that indexes the whole library may list these as separate shows.
 
 Unique UAs are logged to `<LOG_DIR>/ua_log.json` and surfaced in the Web UI for one-click profile creation.
 

@@ -37,6 +37,12 @@ class Profile:
     # default: other clients would list them as people.
     cast_studio: bool = False
     cast_tags: bool = False
+    # Infuse draws an Episode with its season's poster and its series'
+    # backdrop, i.e. the studio image. With this on, episodes listed outside
+    # their series show their own picture (mapping/episode_art.py). Off by
+    # default: each such episode gets its own series id, which a client that
+    # indexes the library would list as separate shows.
+    episode_own_artwork: bool = False
 
 
 # Profiles whose UI doesn't render native Playlist items — exposed in compat
@@ -99,6 +105,7 @@ def load_profiles(sections: Dict[str, Dict[str, str]]) -> List[Profile]:
         playlist_as_series=_parse_bool(default_cfg.get("playlist_as_series"), False),
         cast_studio=_parse_bool(default_cfg.get("cast_studio"), False),
         cast_tags=_parse_bool(default_cfg.get("cast_tags"), False),
+        episode_own_artwork=_parse_bool(default_cfg.get("episode_own_artwork"), False),
     )
 
     profiles: List[Profile] = []
@@ -126,6 +133,7 @@ def load_profiles(sections: Dict[str, Dict[str, str]]) -> List[Profile]:
             ),
             cast_studio=_parse_bool(body.get("cast_studio"), False),
             cast_tags=_parse_bool(body.get("cast_tags"), False),
+            episode_own_artwork=_parse_bool(body.get("episode_own_artwork"), False),
         ))
     profiles.append(default)
     return profiles
