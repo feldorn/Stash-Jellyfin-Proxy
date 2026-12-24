@@ -401,6 +401,8 @@ def format_jellyfin_item(
             "Path": path,
             "Protocol": "File",
             "Type": "Default",
+            # Real Jellyfin sends this; the Roku app reads it with no missing check (#41).
+            "VideoType": "VideoFile",
             "Container": container,
             "RunTimeTicks": int(duration * 10000000) if duration else 0,
             "Size": int(file_size) if file_size else 0,

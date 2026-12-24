@@ -56,7 +56,8 @@
           "SupportsDirectPlay": true,
           "SupportsDirectStream": true,
           "SupportsTranscoding": false,
-          "Type": "Default"
+          "Type": "Default",
+          "VideoType": "VideoFile"
         }
       ],
       "PlaySessionId": "session-scene-39385"

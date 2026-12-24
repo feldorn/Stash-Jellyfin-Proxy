@@ -220,6 +220,8 @@ async def endpoint_playback_info(request):
         "Path": path,
         "Protocol": "File",
         "Type": "Default",
+        # Real Jellyfin sends this; the Roku app reads it with no missing check (#41).
+        "VideoType": "VideoFile",
         "Container": container,
         "RunTimeTicks": runtime_ticks,
         "Size": int(file_size) if file_size else 0,
