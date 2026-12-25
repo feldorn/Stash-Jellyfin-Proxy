@@ -1,6 +1,6 @@
 # Stash-Jellyfin Proxy
 
-**Version 7.9.1**
+**Version 7.9.2**
 
 A Python proxy server that lets Jellyfin-compatible media players browse and stream a [Stash](https://stashapp.cc/) library by emulating the Jellyfin HTTP API.
 
@@ -309,6 +309,10 @@ Streaming uses `httpx.AsyncClient.send(stream=True)` + `aiter_bytes()` — byte 
 - **Series CollectionType is per-client**: only Swiftfin gets native `tvshows` navigation. Infuse and SenPlayer fall back to a flat BoxSet because their `tvshows` renderer shows a blank folder.
 
 ## Changelog
+
+### v7.9.2
+
+- **Roku app quitting on Play**: the official Jellyfin Roku app could exit to the home screen when you pressed Play. It expects a `VideoType` on each media source, which the proxy now sends. Reported and confirmed on a Roku Ultra by @EPE751 (#41).
 
 ### v7.9.1
 
